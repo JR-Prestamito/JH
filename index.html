@@ -380,7 +380,7 @@ html:not([data-theme="dark"]) .fila-inicio{background:#FBF9F4 !important;}
 [data-theme="dark"] .badge.b-vencido{background:rgba(176,57,47,.32) !important;color:#F0908A;}
 [data-theme="dark"] .badge.b-refinanciado{background:rgba(143,178,232,.18) !important;color:#8FB2E8;}
 [data-theme="dark"] .badge.b-pagado{background:rgba(201,151,62,.26) !important;color:#C9973E;}
-[data-theme="dark"] header p{color:rgba(243,240,232,.72);}
+[data-theme="dark"] header p{color:var(--gold);}
 /* Ajustes propios de la beta: colores escritos directamente en el HTML */
 [data-theme="dark"] [style*="color:#1b2a4a" i], [data-theme="dark"] [style*="color: #1b2a4a" i], [data-theme="dark"] [style*="color:#2255a0" i]{color:#8FB2E8 !important;}
 [data-theme="dark"] [style*="color:#0f6e56" i]{color:#80CBC4 !important;}
@@ -413,6 +413,24 @@ html:not([data-theme="dark"]) .input-clave-bloqueo::placeholder{color:rgba(255,2
 .tabla-amort th, .tabla-amort td{padding:5px 6px !important;}
 .v3-val{font-size:21px !important;}
 #licEntrarBtn, [data-theme="dark"] [style*="background:#c9973e" i]{color:#1B2A4A !important;}
+
+  /* ===== v27.0 ===== */
+  /* Ajustes en lista desplegable (grupos que se abren uno a la vez) */
+  .aj-grupo{border:1px solid #E5E1D8;border-radius:18px;margin:0 0 11px;background:#FBF9F4;}
+  .aj-grupo>summary{list-style:none;cursor:pointer;padding:15px 16px;display:flex;align-items:center;gap:13px;color:#1B2A4A;-webkit-tap-highlight-color:transparent;}
+  .aj-grupo>summary::-webkit-details-marker{display:none;}
+  .aj-grupo>summary .aj-tx{flex:1;min-width:0;font-weight:700;font-size:15.5px;}
+  .aj-grupo>summary small{display:block;font-weight:400;font-size:13px;line-height:1.3;color:#6B7080;margin-top:2.5px;}
+  .aj-grupo>summary::after{content:"›";font-size:26px;line-height:1;color:#C9973E;transform:rotate(90deg);transition:transform .2s;flex:none;}
+  .aj-grupo[open]{border-color:#C9973E;}
+  .aj-grupo[open]>summary::after{transform:rotate(-90deg);}
+  .aj-grupo-cuerpo{padding:0 10px 4px;}
+  .aj-grupo-cuerpo > .row-card{margin-bottom:11px;padding:14px;}
+  .aj-grupo-cuerpo .nota-ayuda{font-size:13px;line-height:1.5;opacity:.85;}
+  [data-theme="dark"] .aj-grupo{border-color:rgba(255,255,255,.1);background:#1B212C;}
+  [data-theme="dark"] .aj-grupo>summary{color:#F3F0E8;}
+  [data-theme="dark"] .aj-grupo>summary small{color:rgba(243,240,232,.72);}
+  [data-theme="dark"] .aj-grupo[open]{border-color:#C9973E;}
 </style>
 </head>
 <body>
@@ -1400,7 +1418,7 @@ function render(){
   let html = `<header><div style="display:flex;align-items:center;justify-content:space-between;">
     <div style="display:flex;align-items:center;">`;
   if(state.tab==="prestamos" && (state.vista==="detalle" || state.vista==="cartera" || state.vista==="refinanciar")){
-    html += `<button class="backbtn" onclick="volverLista()">‹</button>`;
+    html += `<button class="backbtn" onclick="volverAtras()">‹</button>`;
   }
   if(state.tab==="pagos" && state.vista==="recibo"){
     html += `<button class="backbtn" onclick="state.vista='lista'; render();">‹</button>`;
@@ -2020,7 +2038,7 @@ const AJ_SVG = {
   seguridad:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>'
 };
 const AJ_GRUPOS = [
-  { k:"ajg-general", t:"General", d:"Nombre del negocio y apariencia", i:"general", c:"59,111,176", ids:["sec-nombre-negocio","sec-apariencia"] },
+  { k:"ajg-general", t:"General", d:"Nombre del negocio, apariencia y estilo de Ajustes", i:"general", c:"59,111,176", ids:["sec-nombre-negocio","sec-apariencia","sec-estilo-ajustes"] },
   { k:"ajg-cobros", t:"Cobros y préstamos", d:"Mora, abonos, modificaciones y reportes", i:"cobros", c:"63,138,94", ids:["sec-mora","sec-abonos","sec-umbral","sec-reportes"] },
   { k:"ajg-recibos", t:"Mensajes", d:"Recordatorio y pendiente de cobro", i:"recibos", c:"184,149,82", ids:["sec-msg-recordatorio","sec-msg-pendiente"] },
   { k:"ajg-datos", t:"Datos y nube", d:"Sincronizar y respaldo", i:"datos", c:"47,143,163", ids:["sec-sync","sec-respaldo"] },
@@ -2069,10 +2087,74 @@ function agruparAjustesPantallas(){
   } else { const _v = document.getElementById("aj-version"); if(_v) _v.remove(); }
 }
 
-function agruparAjustes(){ agruparAjustesPantallas(); }
+// Estilo de Ajustes (se elige en Ajustes > General; se guarda solo en este celular):
+// "plegables" = lista desplegable en una sola pantalla (por defecto), "pantallas" = una pantalla por grupo.
+function estiloAjustes(){
+  try{ return localStorage.getItem(LK("jr_estilo_ajustes")) === "pantallas" ? "pantallas" : "plegables"; }catch(e){ return "plegables"; }
+}
+function cambiarEstiloAjustes(v){
+  try{ localStorage.setItem(LK("jr_estilo_ajustes"), v); }catch(e){}
+  state._ajGrupo = (v === "pantallas") ? "ajg-general" : null;        // te deja en General, donde está esta opción
+  state._ajGrupoAbierto = (v === "plegables") ? "ajg-general" : null;
+  state._ajSec = null;
+  render();
+}
+function estiloAjustesCardHtml(){
+  const e = estiloAjustes();
+  return `<div class="row-card" style="display:block;" id="sec-estilo-ajustes">
+    <p style="font-weight:600;margin:0 0 4px;">Estilo de Ajustes</p>
+    <p class="hint nota-ayuda" style="margin:0 0 10px;">Elige cómo se ve esta pantalla. Se guarda solo en este celular.</p>
+    <label style="margin-bottom:0;"><span>Estilo</span>
+      <select id="f_estiloAjustes" onchange="cambiarEstiloAjustes(this.value)">
+        <option value="plegables" ${e==="plegables"?"selected":""}>Lista desplegable (todo en una pantalla)</option>
+        <option value="pantallas" ${e==="pantallas"?"selected":""}>Menú por pantallas (una pantalla por grupo)</option>
+      </select>
+    </label>
+  </div>`;
+}
+// Lista desplegable: al abrir un grupo se cierra el que estaba abierto (se recuerda mientras no cambies de pantalla).
+function ajGrupoToggle(el){
+  const k = el.getAttribute("data-k");
+  if(el.open){
+    state._ajGrupoAbierto = k;
+    document.querySelectorAll("details.aj-grupo").forEach(function(d){ if(d !== el) d.open = false; });
+  } else if(state._ajGrupoAbierto === k){ state._ajGrupoAbierto = null; }
+}
+function agruparAjustesPlegables(){
+  if(state.vista !== "ajustes") return;
+  const app = document.getElementById("app");
+  if(!app || app.querySelector("details.aj-grupo")) return;
+  const todas = [];
+  AJ_GRUPOS.forEach(function(g){ g.ids.forEach(function(id){ const e = document.getElementById(id); if(e) todas.push(e); }); });
+  if(!todas.length) return;
+  let primera = todas[0];
+  todas.forEach(function(e){ if(e.compareDocumentPosition(primera) & Node.DOCUMENT_POSITION_FOLLOWING) primera = e; });
+  const ancla = document.createComment("ajustes");
+  primera.parentNode.insertBefore(ancla, primera);
+  const frag = document.createDocumentFragment();
+  AJ_GRUPOS.forEach(function(g){
+    const tarjetas = g.ids.map(function(id){ return document.getElementById(id); }).filter(Boolean);
+    if(!tarjetas.length) return;
+    const det = document.createElement("details");
+    det.className = "aj-grupo"; det.setAttribute("data-k", g.k);
+    det.setAttribute("ontoggle", "ajGrupoToggle(this)");
+    const sum = document.createElement("summary");
+    sum.innerHTML = '<span class="aj-ico" style="--cc:'+g.c+'">'+AJ_SVG[g.i]+'</span><span class="aj-tx">'+g.t+'<small>'+g.d+'</small></span>';
+    const cuerpo = document.createElement("div"); cuerpo.className = "aj-grupo-cuerpo";
+    tarjetas.forEach(function(t){ cuerpo.appendChild(t); });
+    det.appendChild(sum); det.appendChild(cuerpo);
+    if(state._ajGrupoAbierto === g.k) det.open = true;
+    frag.appendChild(det);
+  });
+  ancla.parentNode.insertBefore(frag, ancla);
+  ancla.remove();
+  const ult = app.querySelectorAll("details.aj-grupo"), u = ult[ult.length-1];
+  const _v = document.getElementById("aj-version"); if(_v && u) u.parentNode.insertBefore(_v, u.nextSibling);
+}
+function agruparAjustes(){ if(estiloAjustes() === "pantallas") agruparAjustesPantallas(); else agruparAjustesPlegables(); }
 function abrirAjustes(){
   state.tab = "inicio";
-  state._ajGrupo = null; state._ajSec = null;
+  state._ajGrupo = null; state._ajSec = null; state._ajGrupoAbierto = null;   // al entrar, todo cerrado
   const pedirClave = state.config.pin && state.config.pedirClaveEnAjustes !== false;
   state.vista = (pedirClave && !state.ajustesDesbloqueado) ? "ajustesClave" : "ajustes";
   render();
@@ -2192,6 +2274,7 @@ function viewAjustes(){
     </label>
     <p class="hint" style="margin:6px 0 0;">Vale igual para "Solo abono a capital" y para lo que sobra al pagar una cuota. "Por días" baja el interés de la cuota en curso por los días que quedaban después del abono. Los abonos ya registrados no cambian.</p>
   </div>
+  ${estiloAjustesCardHtml()}
   <div class="row-card" style="display:block;" id="sec-apariencia">
     <p style="font-weight:600;margin:0 0 4px;">Apariencia</p>
     <label style="margin-bottom:0;"><span>Modo</span>
@@ -2206,7 +2289,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-seguridad" data-titulo="Clave de acceso">
     ${htmlSeguridad()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 26.1</p>`;
+  <p id="aj-version">JR Prestamito · versión 27.0</p>`;
 }
 
 function viewClientes(){
@@ -2417,10 +2500,17 @@ function filtrarListaPrestamos(){
 }
 // Al cambiar de pestaña, o al abrir un préstamo desde la lista, las secciones desplegables vuelven a cerrarse
 // (al regresar desde un recibo sí se conservan abiertas).
-function cerrarDesplegables(){ state._ajSec = null; state._opAbierta = null; state._grpAbierto = undefined; state._pgSecAbierta = null; state.pagoAbierto = null; }
-function verDetalle(id){ if(state.vista!=="detalle") state._opAbierta = null; state.seleccionId=id; state.vista="detalle"; render(); }
+function cerrarDesplegables(){ state._ajGrupoAbierto = null; state._ajSec = null; state._opAbierta = null; state._grpAbierto = undefined; state._pgSecAbierta = null; state.pagoAbierto = null; }
+function verDetalle(id){ if(state.vista!=="detalle"){ state._opAbierta = null; state._detalleDesde = (state.tab==="prestamos" && state.vista==="cartera") ? "cartera" : null; } state.seleccionId=id; state.vista="detalle"; render(); }
 function volverLista(){ state.vista="lista"; render(); }
-function verCartera(){ state.tab="prestamos"; state.vista="cartera"; render(); }
+// Botón ‹ del encabezado en Préstamos: si se llegó a Vencidos desde Inicio, regresa a Inicio;
+// si se abrió un préstamo desde esa lista, regresa primero a la lista de vencidos.
+function volverAtras(){
+  if(state.vista === "detalle" && state._detalleDesde === "cartera"){ state._detalleDesde = null; state.vista = "cartera"; render(); return; }
+  if(state.vista === "cartera" && state._origenInicio){ state._origenInicio = false; state.tab = "inicio"; state.vista = "lista"; state.seleccionId = null; render(); return; }
+  volverLista();
+}
+function verCartera(){ state._origenInicio = (state.tab==="inicio"); state._detalleDesde = null; state.tab="prestamos"; state.vista="cartera"; render(); }
 
 const PLANTILLA_RECORDATORIO_DEFAULT = "Hola {nombre}, le saluda {negocio}. Su préstamo {codigo} tiene {cuotas} vencida(s) desde el {fecha} ({atraso}), por un total de {monto}. Le agradecemos ponerse al día lo antes posible. Cualquier duda, con gusto le atendemos. ¡Gracias!";
 function mensajeRecordatorio(p, cli, r, atraso, pendiente){
@@ -4246,7 +4336,7 @@ function viewRecibo(){
 function viewTabbar(){
   const items = [["inicio","Inicio","home"],["clientes","Clientes","users"],["prestamos","Préstamos","landmark"],["pagos","Pagos","wallet"]];
   return `<div class="tabbar">${items.map(([id,label,icon])=>`
-    <button class="tab-btn ${state.tab===id?"active":""}" onclick="cerrarDesplegables(); state.tab='${id}'; state.vista='lista'; render()">
+    <button class="tab-btn ${state.tab===id?"active":""}" onclick="cerrarDesplegables(); state._origenInicio=false; state._detalleDesde=null; state.tab='${id}'; state.vista='lista'; render()">
       ${ICONS[icon]}<span>${label}</span>
     </button>`).join("")}</div>`;
 }
@@ -4461,6 +4551,10 @@ async function licArrancar(){
       return;
     }
     if(t==="prestamos" && v==="refinanciar"){ window._rf = null; state.vista = state.seleccionId ? "detalle" : "lista"; return; }
+    if(t==="prestamos" && v==="cartera" && state._origenInicio){   // se llegó a Vencidos desde Inicio: el atrás regresa a Inicio
+      state._origenInicio = false; state.tab = "inicio"; state.vista = "lista"; state.seleccionId = null;
+      return;
+    }
     if(v!=="lista"){
       if(t==="prestamos" && v==="nuevo") window._nf = null;
       if(t==="clientes") state.clienteEditId = null;
