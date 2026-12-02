@@ -2289,7 +2289,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-seguridad" data-titulo="Clave de acceso">
     ${htmlSeguridad()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 28.1</p>`;
+  <p id="aj-version">JR Prestamito · versión 28.2</p>`;
 }
 
 function viewClientes(){
@@ -4635,10 +4635,6 @@ async function licArrancar(){
   }
   window.addEventListener("pageshow", function(e){ if(e.persisted) cancelarSalida(); });
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) cancelarSalida(); });
-  // Salir por completo (app instalada): igual que en la Pro, la página tiene registrado "beforeunload"
-  // (vacío: no pregunta nada ni bloquea la salida). Con él registrado, Chrome cierra la app al confirmar
-  // la salida en vez de solo minimizarla y dejarla en "recientes".
-  window.addEventListener("beforeunload", function(){});
   window.addEventListener("popstate", function(ev){
     const st = ev.state || history.state || null;
     if(reingresando){ reingresando = false; return; }   // el "adelante" que hicimos nosotros
@@ -4647,6 +4643,27 @@ async function licArrancar(){
     if(manejarAtras()==="aviso"){ armarSalida(); return; }
     if(st.jrRoot && st.id===LOAD) reentrar();
   });
+})();
+
+// --- Sin autocompletado del navegador ---
+// Ningún campo de la app ofrece datos guardados por el navegador (nombres, teléfonos, direcciones, claves).
+// Se aplica a todos los campos, también a los que aparecen después (formularios, ventanas emergentes).
+function jrSinAutocompletar(raiz){
+  if(!raiz || raiz.nodeType !== 1) return;
+  const aplicar = function(el){
+    const t = (el.getAttribute("type") || "").toLowerCase();
+    if(el.tagName === "INPUT" && /^(checkbox|radio|button|submit|reset|range|file|hidden|image|color)$/.test(t)) return;
+    const v = (t === "password") ? "new-password" : "off";
+    if(el.getAttribute("autocomplete") !== v) el.setAttribute("autocomplete", v);
+  };
+  if(/^(INPUT|TEXTAREA|SELECT|FORM)$/.test(raiz.tagName)) aplicar(raiz);
+  raiz.querySelectorAll("input,textarea,select,form").forEach(aplicar);
+}
+(function(){
+  jrSinAutocompletar(document.body);
+  new MutationObserver(function(muts){
+    muts.forEach(function(m){ m.addedNodes.forEach(jrSinAutocompletar); });
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 
 licArrancar();
