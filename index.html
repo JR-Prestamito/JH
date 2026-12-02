@@ -2289,7 +2289,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-seguridad" data-titulo="Clave de acceso">
     ${htmlSeguridad()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 27.0</p>`;
+  <p id="aj-version">JR Prestamito · versión 28.0</p>`;
 }
 
 function viewClientes(){
@@ -4108,7 +4108,7 @@ function viewPagos(){
 
     return `<details class="row-card pago-sec" data-id="${p.id}" ${state.pagoAbierto===p.id?"open":""}>
       <summary onclick="togglePagoSec(event,'${p.id}')">
-        <div><p class="name">${nombre}</p><p class="sub">${p.codigo} · ${numPagosTotal} pago${numPagosTotal===1?"":"s"}${numModificaciones>0?` · ${numModificaciones} modificación${numModificaciones===1?"":"es"}`:""}</p></div>
+        <div><p class="name">${nombre}</p><p class="sub">${p.codigo} · ${numPagosTotal} pago${numPagosTotal===1?"":"s"}${numModificaciones>0?` · ${numModificaciones} ${numModificaciones===1?"modificación":"modificaciones"}`:""}</p></div>
         <p style="font-size:15px;font-weight:600;color:#3B6D11;margin:0;">${money(totalGeneral)}</p>
       </summary>
       <div class="cuerpo">
@@ -4634,7 +4634,15 @@ async function licArrancar(){
     reentrar();
   }
   window.addEventListener("pageshow", function(e){ if(e.persisted) cancelarSalida(); });
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden) cancelarSalida(); });
+  // Salir por completo (app instalada): al confirmar la salida (el segundo "atrás") Android manda la app a
+  // "recientes" y la deja ahí. Una página no puede quitarse de esa lista, pero sí PEDIR que se cierre su
+  // ventana; en la app instalada el sistema puede aceptarlo. Si no lo permite, no pasa nada (queda como antes).
+  function cerrarVentana(){ try{ window.close(); }catch(e){} }
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden){ cancelarSalida(); return; }
+    if(salidaArmada) cerrarVentana();
+  });
+  window.addEventListener("pagehide", function(){ if(salidaArmada) cerrarVentana(); });
   window.addEventListener("popstate", function(ev){
     const st = ev.state || history.state || null;
     if(reingresando){ reingresando = false; return; }   // el "adelante" que hicimos nosotros
