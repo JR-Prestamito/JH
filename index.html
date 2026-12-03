@@ -2289,7 +2289,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-seguridad" data-titulo="Clave de acceso">
     ${htmlSeguridad()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 28.2</p>`;
+  <p id="aj-version">JR Prestamito · versión 28.3</p>`;
 }
 
 function viewClientes(){
@@ -4581,9 +4581,12 @@ async function licArrancar(){
     toast("Toca otra vez para salir");
     return "aviso";
   }
+  // Una entrada es "nuestra" aunque la haya dejado una carga anterior de la app: al recargar, el historial
+  // conserva las entradas, y si no se reconocieran se agregaría una nueva en cada recarga (después hacían
+  // falta muchos "atrás" para salir).
   function miEstado(tipo){
     const st = history.state;
-    return !!(st && st[tipo] && st.id===LOAD);
+    return !!(st && st[tipo]);
   }
   // Se deja una entrada extra en el historial para poder interceptar el botón atrás. Chrome
   // ignora entradas creadas sin tocar la página, así que se arma con un toque real.
@@ -4594,8 +4597,8 @@ async function licArrancar(){
       try{ history.pushState({jr:1, id:LOAD}, "", "#"); diag.armados++; }catch(e2){}
     }
   }
-  // Esta carga de la página toma la entrada actual como su "base" (si venía de una carga anterior,
-  // su entrada de arriba es de otra carga y ya no sirve: se vuelve a armar con esta).
+  // Esta carga de la página toma la entrada actual como su "base". Si venía de una carga anterior
+  // (una recarga), esa entrada se reutiliza tal cual: no se agrega ninguna nueva.
   try{ if(!miEstado("jrRoot") && !miEstado("jr")) history.replaceState({jrRoot:1, id:LOAD}, ""); }catch(e){}
   function intentarArmar(){
     try{
@@ -4638,10 +4641,10 @@ async function licArrancar(){
   window.addEventListener("popstate", function(ev){
     const st = ev.state || history.state || null;
     if(reingresando){ reingresando = false; return; }   // el "adelante" que hicimos nosotros
-    if(!st || (st.jr && st.id===LOAD)) return;           // llegamos a la entrada de arriba: nada que hacer
+    if(!st || st.jr) return;                              // llegamos a la entrada de arriba: nada que hacer
     diag.atras++;
     if(manejarAtras()==="aviso"){ armarSalida(); return; }
-    if(st.jrRoot && st.id===LOAD) reentrar();
+    if(st.jrRoot) reentrar();
   });
 })();
 
