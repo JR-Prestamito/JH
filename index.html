@@ -1078,7 +1078,7 @@ function generarTablaDinamicaBase(p){
   }
   return filas;
 }
-function resumen(p){
+function resumen(p, fechaRef){
   const tabla = generarTablaDinamica(p);
   const esIndef = p.metodo === METODOS[5];
   const capital = Number(p.capital)||0, tasa=(Number(p.tasa)||0)/100;
@@ -1143,7 +1143,8 @@ function resumen(p){
     // SÍ es deuda real de hoy, así que se suma al saldo pendiente. capitalPendiente se deja
     // solo con el capital puro porque es el que se usa para refinanciar. Igual que en los
     // demás métodos, la mora no se incluye aquí (se maneja aparte).
-    const hoy = hoyISO();
+    // fechaRef: en un recibo viejo, el interés vencido se cuenta a la fecha de ESE pago, no a la de hoy.
+    const hoy = fechaRef || hoyISO();
     let interesVencidoIndef = 0;
     if(cuotaActualRow && cuotaActualRow.fecha < hoy){
       interesVencidoIndef += Math.max(0, cuotaActualRow.cuota - abonadoEnCuotaActual);
@@ -2289,7 +2290,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-seguridad" data-titulo="Clave de acceso">
     ${htmlSeguridad()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 28.3</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.28.4</p>`;
 }
 
 function viewClientes(){
@@ -3107,7 +3108,7 @@ function viewDetallePrestamo(){
     </div>
     <div class="grid2">
       <div class="card" style="border:1px solid #e5e1d8;"><p class="lbl">Capital</p><p style="font-size:15px;font-weight:600;margin:0;">${money(p.capital)}</p></div>
-      <div class="card" style="border:1px solid #e5e1d8;"><p class="lbl">Cuota</p><p style="font-size:15px;font-weight:600;margin:0;">${money(r.tabla[0] ? abonosDirectosDeFila(p, r.tabla[0], true).fila.cuota : r.cuota)}</p></div>
+      <div class="card" style="border:1px solid #e5e1d8;"><p class="lbl">Cuota${p.periodo ? " ("+String(p.periodo).toLowerCase()+")" : ""}</p><p style="font-size:15px;font-weight:600;margin:0;">${money(r.tabla[0] ? abonosDirectosDeFila(p, r.tabla[0], true).fila.cuota : r.cuota)}</p></div>
       <div class="card" style="border:1px solid #e5e1d8;"><p class="lbl">Próxima fecha</p><p style="font-size:15px;font-weight:600;margin:0;">${r.proximaFecha?fmtDate(r.proximaFecha):"—"}</p></div>
       <div class="card" style="border:1px solid #e5e1d8;"><p class="lbl">Cuotas pagadas</p><p style="font-size:15px;font-weight:600;margin:0;">${r.cuotasPagadas!=null?r.cuotasPagadas:r.pagosHechos}${p.metodo.includes("Indefinido")?"":" / "+((p.ajustesCapital||[]).length && !p.liquidadoAnticipado && !p.refinanciado ? r.tabla.length : p.cuotas)}</p></div>
     </div>
@@ -4264,6 +4265,49 @@ function pagoParaRecibo(p, pagoId){
   }
   return pagos.length ? { pg0: pagos[pagos.length-1], idx: -1, archivado: false } : { pg0: null, idx: -1, archivado: false };
 }
+// Saldo pendiente que tenía el préstamo en el momento de un cobro (vigente, o ARCHIVADO: hecho antes de una
+// modificación no sustancial): se reconstruye el préstamo como era entonces (capital, tasa, método,
+// cuotas y fecha anteriores) con los cobros hasta ese pago. Devuelve null si no se halla el pago.
+function saldoAlMomentoDelPago(p, pg, abonoLigado){
+  const historial = (p.historialModificaciones || []).slice();
+  (p.modificaciones||[]).forEach(mVieja=>{
+    if(!historial.some(mNueva=> mNueva.fecha===mVieja.fecha && mNueva.capitalAnterior===mVieja.capitalAnterior)) historial.push(mVieja);
+  });
+  // Cobro vigente (del préstamo actual): se reconstruye con los cobros hasta ese pago.
+  const vig = p.pagos || [];
+  const posV = function(x){ return !x ? -1 : vig.findIndex(function(y){ return y===x || (x.id && y.id===x.id); }); };
+  const ultV = Math.max(posV(pg), posV(abonoLigado));
+  if(ultV >= 0){
+    const incl = vig.slice(0, ultV+1), idsV = incl.map(function(y){ return y.id; }).filter(Boolean);
+    try{
+      const previoV = Object.assign({}, p, {
+        pagos:incl,
+        ajustesCapital:(p.ajustesCapital||[]).filter(function(a){ return a.pagoId ? idsV.indexOf(a.pagoId)>=0 : (!a.fecha || !pg.fecha || a.fecha<=pg.fecha); }),
+        refinanciado:false, liquidadoAnticipado: (ultV >= vig.length-1) ? !!p.liquidadoAnticipado : false
+      });
+      return resumen(previoV, pg.fecha || hoyISO()).saldoPendiente;
+    }catch(e){ return null; }
+  }
+  for(let k=0; k<historial.length; k++){
+    const m = historial[k], pagos = m.pagosPrevios || [];
+    const pos = function(x){ return !x ? -1 : pagos.findIndex(function(y){ return y===x || (x.id && y.id===x.id); }); };
+    const ultimo = Math.max(pos(pg), pos(abonoLigado));
+    if(ultimo < 0) continue;
+    const incluidos = pagos.slice(0, ultimo+1);
+    const ids = incluidos.map(function(y){ return y.id; }).filter(Boolean);
+    try{
+      const previo = Object.assign({}, p, {
+        capital:m.capitalAnterior, tasa:m.tasaAnterior, periodo:m.periodoAnterior, metodo:m.metodoAnterior,
+        cuotas:m.cuotasAnterior, fechaInicio:m.fechaInicioAnterior||p.fechaInicio,
+        pagos:incluidos,
+        ajustesCapital:(m.ajustesPrevios||[]).filter(function(a){ return a.pagoId ? ids.indexOf(a.pagoId)>=0 : (!a.fecha || a.fecha<=pg.fecha); }),
+        historialModificaciones:[], modificaciones:[], liquidadoAnticipado:false, refinanciado:false
+      });
+      return resumen(previo, pg.fecha || hoyISO()).saldoPendiente;
+    }catch(e){ return null; }
+  }
+  return null;
+}
 function datosRecibo(p, cli, pg0, idx){
   const resuelto = resolverPagoRecibo(p, pg0);
   const pg = resuelto.pg;
@@ -4298,8 +4342,9 @@ function datosRecibo(p, cli, pg0, idx){
     if(abonoLigado) lineas.push({l:"Abono a capital", v:money(abonoLigado.monto)});
     if(pg.mora>0) lineas.push({l:"Mora", v:money(pg.mora)});
   }
+  const saldoEntonces = saldoAlMomentoDelPago(p, pg, abonoLigado);
   const r = resumen(p);
-  return { pg, abonoLigado, numRecibo, totalPago, lineas, saldo: r.saldoPendiente };
+  return { pg, abonoLigado, numRecibo, totalPago, lineas, saldo: saldoEntonces!==null ? saldoEntonces : r.saldoPendiente, saldoDelMomento: saldoEntonces!==null };
 }
 function viewRecibo(){
   const sel = state.reciboSel || {};
@@ -4321,7 +4366,7 @@ function viewRecibo(){
       <p class="hint" style="margin:0 0 14px;">Recibo de pago</p>
       ${filasHtml}
       <div class="rline rtotal" style="border-bottom:none;padding-top:14px;"><span>Total pagado</span><span>${money(d.totalPago)}</span></div>
-      <div class="rline"><span>Saldo pendiente actual del préstamo</span><b>${money(d.saldo)}</b></div>
+      <div class="rline"><span>${d.saldoDelMomento ? "Saldo pendiente después de este pago" : "Saldo pendiente actual del préstamo"}</span><b>${money(d.saldo)}</b></div>
       <p class="hint" style="margin-top:18px;">Gracias por su pago.</p>
     </div>
     <div class="flexrow" style="margin-top:16px;">
