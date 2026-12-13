@@ -354,6 +354,20 @@ html:not([data-theme="dark"]) .fila-inicio{background:#FBF9F4 !important;}
 [data-theme="dark"] .badge.b-vencido{background:rgba(176,57,47,.32) !important;color:#F0908A;}
 [data-theme="dark"] .badge.b-refinanciado{background:rgba(143,178,232,.18) !important;color:#8FB2E8;}
 [data-theme="dark"] .badge.b-pagado{background:rgba(201,151,62,.26) !important;color:#C9973E;}
+/* Etiquetas de estado: igual que en la Pro (con fondo suave; Pagado en dorado; sobre la tarjeta azul marino, claras) */
+.badge.b-activo{background:rgba(0,121,106,.14) !important;color:#00796A;box-shadow:none !important;padding:3px 10px;}
+.badge.b-pagado{background:rgba(201,151,62,.20) !important;color:#A97B25;box-shadow:none !important;padding:3px 10px;}
+.card[style*="1B2A4A"] .badge{background:rgba(243,240,232,.12) !important;}
+.card[style*="1B2A4A"] .badge.b-activo{color:#80CBC4 !important;}
+.card[style*="1B2A4A"] .badge.b-pagado{color:#E3BE6B !important;}
+.card[style*="1B2A4A"] .badge.b-vencido{color:#F0908A !important;}
+[data-inicio="marino"] .card[style*="1B2A4A"] .badge.b-activo{background:rgba(0,121,106,.32) !important;color:#80CBC4 !important;}
+[data-inicio="marino"] .card[style*="1B2A4A"] .badge.b-pagado{background:rgba(201,151,62,.26) !important;color:#C9973E !important;}
+[data-inicio="marino"] .card[style*="1B2A4A"] .badge.b-vencido{background:rgba(176,57,47,.32) !important;color:#F0908A !important;}
+[data-inicio="marino"] .card[style*="1B2A4A"] .badge.b-refinanciado{background:rgba(143,178,232,.18) !important;color:#8FB2E8 !important;}
+[data-inicio="verde"] .card[style*="1B2A4A"] .badge.b-activo{color:#80CBC4 !important;}
+[data-inicio="verde"] .card[style*="1B2A4A"] .badge.b-pagado{color:#C9973E !important;}
+[data-inicio="verde"] .card[style*="1B2A4A"] .badge.b-vencido{color:#F0908A !important;}
 [data-theme="dark"] header p{color:var(--gold);}
 /* Ajustes propios de la beta: colores escritos directamente en el HTML */
 [data-theme="dark"] [style*="color:#1b2a4a" i], [data-theme="dark"] [style*="color: #1b2a4a" i], [data-theme="dark"] [style*="color:#2255a0" i]{color:#8FB2E8 !important;}
