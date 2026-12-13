@@ -578,6 +578,9 @@ function guardarNav(){
 let autoSyncTimer = null;
 function save(opts){
   opts = opts || {};
+  if(!opts.sinAutoSync && state.config.autoSync !== false && (state.config.syncUrl||"").trim() && (state.config.syncKey||"").trim()){
+    state.config.syncPendiente = true;
+  }
   localStorage.setItem(LK("jr_clientes"), JSON.stringify(state.clientes));
   localStorage.setItem(LK("jr_prestamos"), JSON.stringify(state.prestamos));
   localStorage.setItem(LK("jr_config"), JSON.stringify(state.config));
@@ -2080,6 +2083,7 @@ async function subirNube(silencioso){
     const data = await res.json();
     if(data.ok){
       state.config.ultimaSubida = new Date().toISOString();
+      state.config.syncPendiente = false;
       save({sinAutoSync:true});
       if(!silencioso) alert("Datos subidos correctamente a la nube.");
     } else {
@@ -2131,8 +2135,15 @@ async function autoSincronizarAlAbrir(){
   const url = (state.config.syncUrl||"").trim();
   const key = (state.config.syncKey||"").trim();
   if(!url || !key) return;
+  // Si hay cambios hechos sin conexión que aún no se subieron, NO se baja lo de la nube
+  // (los pisaría): primero se suben, y la nube queda igual a este celular.
+  if(state.config.syncPendiente){ subirNube(true); return; }
   await descargarNube(true);
 }
+// Cuando vuelve el internet, lo pendiente se sube solo.
+window.addEventListener("online", function(){
+  if(state.config.syncPendiente && state.config.autoSync !== false && (state.config.syncUrl||"").trim() && (state.config.syncKey||"").trim()) subirNube(true);
+});
 
 const ICO_INI = {
   banco:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5.5 10v8M9.8 10v8M14.2 10v8M18.5 10v8"/><path d="M3 21h18"/></svg>',
