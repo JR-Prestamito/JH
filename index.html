@@ -628,12 +628,16 @@ function portalBaseUrl(){
   try{ return new URL("portal.html", location.href).href; }catch(e){ return "portal.html"; }
 }
 function portalLink(){ return portalBaseUrl().replace(/[?#].*$/, "") + "?n=" + encodeURIComponent(state.config.portalNegocio||""); }
-function portalPinNuevo(){ const a = new Uint32Array(1); crypto.getRandomValues(a); return String(1000 + a[0] % 9000); }
-function portalAsegurarPins(){
-  let cambio = false;
-  state.clientes.forEach(function(c){ if(!/^\d{4}$/.test(c.portalPin||"")){ c.portalPin = portalPinNuevo(); cambio = true; } });
-  if(cambio) save({ sinPortal:true });
+// El PIN de cada cliente NO se sortea ni se guarda: sale siempre igual del secreto del portal + el código del cliente
+// (y de un contador que solo sube si tú pides "Nuevo PIN"). Así no cambia solo ni entre celulares que comparten la nube.
+function portalHash(t){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i=0;i<t.length;i++){ const ch = t.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1>>>16), 2246822507) ^ Math.imul(h2 ^ (h2>>>13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2>>>16), 2246822507) ^ Math.imul(h1 ^ (h1>>>13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1>>>0);
 }
+function portalPinDe(c){ return String(1000 + portalHash((state.config.portalSecreto||"") + "|" + c.codigo + "|" + (c.portalPinN||0)) % 9000); }
 function portalDatosPrestamo(p){
   const r = resumen(p), hoy = hoyISO(), LIM = 120;
   const atraso = r.proximaFecha ? diasAtraso(r.proximaFecha, hoy) : 0;
@@ -663,9 +667,8 @@ async function portalPublicar(silencioso, vaciar){
   try{
     let lista = [];
     if(!vaciar){
-      portalAsegurarPins();
       lista = state.clientes.map(function(c){
-        return { codigo:c.codigo, pin:c.portalPin, nombre:c.nombre, datos:{ prestamos: state.prestamos.filter(function(p){ return p.clienteId===c.id; }).map(portalDatosPrestamo) } };
+        return { codigo:c.codigo, pin:portalPinDe(c), nombre:c.nombre, datos:{ prestamos: state.prestamos.filter(function(p){ return p.clienteId===c.id; }).map(portalDatosPrestamo) } };
       });
     }
     const r = await portalRpc("portal_publicar", { p_negocio:state.config.portalNegocio, p_secreto:state.config.portalSecreto, p_nombre:nombreNegocio(), p_clientes:lista });
@@ -711,12 +714,11 @@ function portalCopiarEnlace(){
 }
 function portalMensajeCliente(c){
   return "Hola " + c.nombre.split(" ")[0] + ", puede ver el estado de sus préstamos en " + nombreNegocio() + " desde su celular:\n" + portalLink()
-    + "\nCódigo: " + c.codigo + "\nPIN: " + c.portalPin;
+    + "\nCódigo: " + c.codigo + "\nPIN: " + portalPinDe(c);
 }
 async function portalCompartir(id){
   const c = state.clientes.find(function(x){ return x.id===id; });
   if(!c) return;
-  portalAsegurarPins();
   await portalPublicar(true);
   const msg = portalMensajeCliente(c), url = linkWhatsapp(c, msg);
   if(url) window.open(url, "_blank");
@@ -726,7 +728,7 @@ async function portalCompartir(id){
 function portalNuevoPin(id){
   const c = state.clientes.find(function(x){ return x.id===id; });
   if(!c || !confirm("¿Generar un PIN nuevo para " + c.nombre + "? El anterior dejará de funcionar.")) return;
-  c.portalPin = portalPinNuevo(); save(); render();
+  c.portalPinN = (c.portalPinN||0) + 1; save(); render();
 }
 function portalCartaAjustes(){
   const act = portalActivo();
@@ -752,7 +754,7 @@ function portalBloqueCliente(ed){
   if(!ed || !portalActivo()) return "";
   return `<div style="border-top:1px solid #E5E1D8;margin:12px 0 4px;padding-top:12px;">
       <p style="font-weight:600;margin:0 0 4px;">Acceso al portal</p>
-      <p class="hint" style="margin:0 0 8px;">Código: <b>${ed.codigo}</b> · PIN: <b>${ed.portalPin || "se crea al publicar"}</b></p>
+      <p class="hint" style="margin:0 0 8px;">Código: <b>${ed.codigo}</b> · PIN: <b>${portalPinDe(ed)}</b></p>
       <div class="flexrow">
         <button class="btn btn-outline" onclick="portalCompartir('${ed.id}')">Enviar por WhatsApp</button>
         <button class="btn btn-outline" onclick="portalNuevoPin('${ed.id}')">Nuevo PIN</button>
@@ -2246,7 +2248,10 @@ function configNube(){
 function aplicarConfigNube(c){
   if(!c) return;
   if(c.tasaMoraDiaria!==undefined) state.config.tasaMoraDiaria = c.tasaMoraDiaria;
-  CLAVES_CONFIG_NUBE.forEach(function(k){ if(c[k]!==undefined) state.config[k] = c[k]; });
+  CLAVES_CONFIG_NUBE.forEach(function(k){
+    if(k.indexOf("portal")===0 && !c.portalNegocio) return;   // esa copia no tenía portal: se conserva el de este celular
+    if(c[k]!==undefined) state.config[k] = c[k];
+  });
 }
 async function subirNube(silencioso){
   const url = (state.config.syncUrl||"").trim();
@@ -2671,7 +2676,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.37.0</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.37.1</p>`;
 }
 
 function viewClientes(){
