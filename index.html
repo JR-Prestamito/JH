@@ -591,6 +591,7 @@ function guardarNav(){
 }
 
 let autoSyncTimer = null;
+let portalTimer = null;
 function save(opts){
   opts = opts || {};
   localStorage.setItem(LK("jr_clientes"), JSON.stringify(state.clientes));
@@ -602,6 +603,161 @@ function save(opts){
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(()=>{ subirNube(true); }, 600);
   }
+  // Portal del cliente: si está activo, se publica solo un momento después de cada cambio.
+  if(!opts.sinPortal && portalActivo()){
+    clearTimeout(portalTimer);
+    portalTimer = setTimeout(()=>{ portalPublicar(true); }, 2500);
+  }
+}
+// ===== Portal del cliente (solo consulta) =====
+// El prestamista publica en Supabase lo que cada cliente puede ver (saldo, próxima cuota, mora, pagos y tabla).
+// El cliente entra a portal.html con su código y un PIN. No se suben cédula, celular ni dirección.
+function portalActivo(){ return state.config.portalActivo === true && !!state.config.portalNegocio && !!state.config.portalSecreto; }
+async function portalRpc(fn, body){
+  const resp = await fetch(`${LIC_SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: LIC_SUPABASE_KEY, Authorization: `Bearer ${LIC_SUPABASE_KEY}` },
+    body: JSON.stringify(body)
+  });
+  if(!resp.ok) throw new Error("http " + resp.status);
+  return resp.json();
+}
+function portalBaseUrl(){
+  const b = (state.config.portalBase||"").trim();
+  if(b) return b;
+  try{ return new URL("portal.html", location.href).href; }catch(e){ return "portal.html"; }
+}
+function portalLink(){ return portalBaseUrl().replace(/[?#].*$/, "") + "?n=" + encodeURIComponent(state.config.portalNegocio||""); }
+function portalPinNuevo(){ const a = new Uint32Array(1); crypto.getRandomValues(a); return String(1000 + a[0] % 9000); }
+function portalAsegurarPins(){
+  let cambio = false;
+  state.clientes.forEach(function(c){ if(!/^\d{4}$/.test(c.portalPin||"")){ c.portalPin = portalPinNuevo(); cambio = true; } });
+  if(cambio) save({ sinPortal:true });
+}
+function portalDatosPrestamo(p){
+  const r = resumen(p), hoy = hoyISO(), LIM = 120;
+  const atraso = r.proximaFecha ? diasAtraso(r.proximaFecha, hoy) : 0;
+  const estado = atraso>0 ? "Vencido" : r.estado;
+  const pen = r.estado==="Activo" ? calcularPendiente(p, r, hoy) : null;
+  const indef = p.metodo === METODOS[5];
+  const tabla = indef ? [] : (r.tabla||[]);
+  return {
+    numero: p.codigo, estado: estado, capital: Number(p.capital)||0, fechaInicio: p.fechaInicio||"",
+    saldoPendiente: round2(r.saldoPendiente||0), capitalPendiente: round2(r.capitalPendiente||0),
+    cuota: round2(r.cuotaActual ? r.cuotaActual.cuota : (r.cuota||0)), cuotaFalta: pen ? round2(r.faltaEnCuotaActual||0) : 0,
+    proximaFecha: r.proximaFecha||null,
+    cuotasVencidas: pen ? pen.nVenc : 0, montoVencido: pen && pen.nVenc>0 ? pen.monto : 0, mora: pen ? pen.mora : 0,
+    cuotasPagadas: r.pagosHechos||0, totalCuotas: tabla.length, totalPagado: round2(r.totalPagado||0),
+    pagos: (p.pagos||[]).slice(-150).map(function(x){ return { fecha:x.fecha, monto:round2(Number(x.monto)||0), mora:round2(Number(x.mora)||0), tipo:x.tipo||"", liquidacion:!!x.liquidacion }; }),
+    tabla: tabla.slice(0, LIM).map(function(f,i){ return { n:f.n, fecha:f.fecha, cuota:round2(f.cuota), interes:round2(f.interes||0), abono:round2(f.abono||0), saldo:round2(f.saldo||0), pagada: i < (r.pagosHechos||0) }; }),
+    tablaRecortada: tabla.length > LIM
+  };
+}
+let portalBusy = false, portalPendiente = false;
+async function portalPublicar(silencioso, vaciar){
+  if(!vaciar && !portalActivo()) return false;
+  if(!state.config.portalNegocio || !state.config.portalSecreto) return false;
+  if(portalBusy){ portalPendiente = true; return false; }
+  portalBusy = true;
+  let ok = false;
+  try{
+    let lista = [];
+    if(!vaciar){
+      portalAsegurarPins();
+      lista = state.clientes.map(function(c){
+        return { codigo:c.codigo, pin:c.portalPin, nombre:c.nombre, datos:{ prestamos: state.prestamos.filter(function(p){ return p.clienteId===c.id; }).map(portalDatosPrestamo) } };
+      });
+    }
+    const r = await portalRpc("portal_publicar", { p_negocio:state.config.portalNegocio, p_secreto:state.config.portalSecreto, p_nombre:nombreNegocio(), p_clientes:lista });
+    if(!r || r.ok !== true) throw new Error((r && r.error) || "error");
+    ok = true;
+    if(!vaciar){ state.config.portalUltima = new Date().toISOString(); save({ sinPortal:true, sinAutoSync:true }); }
+    if(!silencioso) alert(vaciar ? "Listo: se quitó la información del portal." : "Publicado: " + r.clientes + " cliente(s) ya pueden verlo.");
+  }catch(e){
+    if(!silencioso) alert("No se pudo publicar. Revise su internet e intente de nuevo.");
+  }finally{
+    portalBusy = false;
+    if(portalPendiente){ portalPendiente = false; clearTimeout(portalTimer); portalTimer = setTimeout(function(){ portalPublicar(true); }, 1500); }
+    if(!silencioso && state.vista==="ajustes") render();
+  }
+  return ok;
+}
+async function portalActivar(){
+  try{
+    if(!state.config.portalNegocio || !state.config.portalSecreto){
+      const r = await portalRpc("portal_registrar", {});
+      if(!r || !r.negocio || !r.secreto) throw new Error("registro");
+      state.config.portalNegocio = r.negocio; state.config.portalSecreto = r.secreto;
+    }
+    state.config.portalActivo = true;
+    save({ sinPortal:true });
+    await portalPublicar(false);
+  }catch(e){
+    alert("No se pudo activar el portal. Revise su internet y que el script del portal esté creado en Supabase.");
+    render();
+  }
+}
+function portalDesactivar(){
+  if(!confirm("¿Desactivar el portal? Tus clientes dejarán de ver su estado y se borra de la nube lo publicado.")) return;
+  portalPublicar(true, true).then(function(ok){
+    if(!ok){ alert("No se pudo quitar lo publicado. Revise su internet e intente de nuevo."); return; }
+    state.config.portalActivo = false; save({ sinPortal:true }); render();
+  });
+}
+function portalCopiarEnlace(){
+  const t = portalLink();
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ alert("Enlace copiado."); }, function(){ prompt("Copie el enlace:", t); }); }
+  else prompt("Copie el enlace:", t);
+}
+function portalMensajeCliente(c){
+  return "Hola " + c.nombre.split(" ")[0] + ", puede ver el estado de sus préstamos en " + nombreNegocio() + " desde su celular:\n" + portalLink()
+    + "\nCódigo: " + c.codigo + "\nPIN: " + c.portalPin;
+}
+async function portalCompartir(id){
+  const c = state.clientes.find(function(x){ return x.id===id; });
+  if(!c) return;
+  portalAsegurarPins();
+  await portalPublicar(true);
+  const msg = portalMensajeCliente(c), url = linkWhatsapp(c, msg);
+  if(url) window.open(url, "_blank");
+  else if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(msg).then(function(){ alert("Este cliente no tiene celular guardado. El mensaje quedó copiado para que lo envíe por donde quiera."); }, function(){ prompt("Copie el mensaje:", msg); }); }
+  else prompt("Copie el mensaje:", msg);
+}
+function portalNuevoPin(id){
+  const c = state.clientes.find(function(x){ return x.id===id; });
+  if(!c || !confirm("¿Generar un PIN nuevo para " + c.nombre + "? El anterior dejará de funcionar.")) return;
+  c.portalPin = portalPinNuevo(); save(); render();
+}
+function portalCartaAjustes(){
+  const act = portalActivo();
+  const ult = state.config.portalUltima ? new Date(state.config.portalUltima).toLocaleString("es-HN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}) : "—";
+  return `<div class="row-card" style="display:block;" id="sec-portal">
+    <p style="font-weight:600;margin:0 0 4px;">Portal del cliente</p>
+    <p class="hint" style="margin:0 0 10px;">Tus clientes ven desde su celular su saldo, próxima cuota, mora, historial de pagos y tabla de amortización, con su código y un PIN. Es solo de consulta. Se publica sola cada vez que guardas un cambio.</p>
+    ${act ? `
+    <p class="hint" style="margin:0 0 8px;">Estado: <b>Activo</b> · Última publicación: ${ult}</p>
+    <label><span>Dirección de la página del portal</span><input id="f_portalBase" type="text" value="${portalBaseUrl()}" oninput="state.config.portalBase=this.value.trim(); save({sinPortal:true});"></label>
+    <p class="hint" style="margin:0 0 10px;">Sube el archivo <b>portal.html</b> al mismo lugar donde está esta app (GitHub). El PIN de cada cliente se ve y se envía desde la ficha del cliente.</p>
+    <div class="flexrow">
+      <button class="btn btn-outline" onclick="portalPublicar(false)">Publicar ahora</button>
+      <button class="btn btn-outline" onclick="portalCopiarEnlace()">Copiar enlace</button>
+    </div>
+    <div class="flexrow" style="margin-top:8px;"><button class="btn btn-outline" onclick="portalDesactivar()">Desactivar portal</button></div>
+    ` : `
+    <p class="hint" style="margin:0 0 10px;">Al activarlo se guardan en la nube (Supabase) el nombre de cada cliente y sus saldos, cuotas y pagos. No se sube cédula, celular ni dirección.</p>
+    <button class="btn btn-gold" onclick="portalActivar()">Activar portal</button>`}
+  </div>`;
+}
+function portalBloqueCliente(ed){
+  if(!ed || !portalActivo()) return "";
+  return `<div style="border-top:1px solid #E5E1D8;margin:12px 0 4px;padding-top:12px;">
+      <p style="font-weight:600;margin:0 0 4px;">Acceso al portal</p>
+      <p class="hint" style="margin:0 0 8px;">Código: <b>${ed.codigo}</b> · PIN: <b>${ed.portalPin || "se crea al publicar"}</b></p>
+      <div class="flexrow">
+        <button class="btn btn-outline" onclick="portalCompartir('${ed.id}')">Enviar por WhatsApp</button>
+        <button class="btn btn-outline" onclick="portalNuevoPin('${ed.id}')">Nuevo PIN</button>
+      </div>
+    </div>`;
 }
 function soloDigitos(s){ return (s||"").toString().replace(/\D/g,""); }
 // Los campos de dinero/tasa usan type="text" (no "number") a propósito: los inputs numéricos
@@ -2080,11 +2236,11 @@ function verOcultarClaveSync(){
   el.type = el.type === "password" ? "text" : "password";
 }
 // Lo que se guarda en la nube junto a los datos: la mora, el abono por días, el nombre del negocio y los 4 mensajes
-// (WhatsApp y SMS, recordatorio y pendiente). La clave, la huella y la URL/clave de la nube NUNCA se suben.
-const CLAVES_CONFIG_NUBE = ["abonoPorDias","nombreNegocio","plantillaRecordatorio","plantillaPendiente","plantillaSmsRecordatorio","plantillaSmsPendiente"];
+// (WhatsApp y SMS, recordatorio y pendiente) y el acceso al portal del cliente (así no cambian los enlaces si cambias de celular). La clave y la huella NUNCA se suben.
+const CLAVES_CONFIG_NUBE = ["portalActivo","portalNegocio","portalSecreto","portalBase","abonoPorDias","nombreNegocio","plantillaRecordatorio","plantillaPendiente","plantillaSmsRecordatorio","plantillaSmsPendiente"];
 function configNube(){
   const c = { tasaMoraDiaria: state.config.tasaMoraDiaria };
-  CLAVES_CONFIG_NUBE.forEach(function(k){ c[k] = k === "abonoPorDias" ? state.config[k]===true : (state.config[k]||""); });
+  CLAVES_CONFIG_NUBE.forEach(function(k){ c[k] = (k === "abonoPorDias" || k === "portalActivo") ? state.config[k]===true : (state.config[k]||""); });
   return c;
 }
 function aplicarConfigNube(c){
@@ -2243,6 +2399,7 @@ const AJ_GRUPOS = [
   { k:"ajg-cobros", t:"Cobros y préstamos", d:"Mora, abonos, modificaciones y reportes", i:"cobros", c:"63,138,94", ids:["sec-mora","sec-abonos","sec-umbral","sec-reportes"] },
   { k:"ajg-recibos", t:"Mensajes", d:"Recordatorios de cobro por WhatsApp y SMS", i:"recibos", c:"184,149,82", ids:["sec-msg-recordatorio","sec-msg-pendiente","sec-msg-sms-recordatorio","sec-msg-sms-pendiente"] },
   { k:"ajg-datos", t:"Datos y nube", d:"Sincronizar y respaldo", i:"datos", c:"47,143,163", ids:["sec-sync","sec-respaldo"] },
+  { k:"ajg-portal", t:"Portal del cliente", d:"Que tus clientes vean su estado", i:"datos", c:"0,121,106", ids:["sec-portal"] },
   { k:"ajg-seguridad", t:"Seguridad", d:"Clave de acceso, huella e historial de cambios", i:"seguridad", c:"192,86,74", ids:["sec-seguridad","sec-historial"] }
 ];
 function grupoAjustesPorClave(k){ return AJ_GRUPOS.filter(function(g){ return g.k === k; })[0] || null; }
@@ -2390,6 +2547,7 @@ function viewAjustes(){
     <p class="hint" style="margin:0 0 10px;">Este nombre aparece en el encabezado de la app, en los recibos, la tabla de amortización y los reportes.</p>
     <label><span>Nombre a mostrar</span><input id="f_nombreNegocio" type="text" value="${nombreNegocio()}" oninput="state.config.nombreNegocio=this.value; save();"></label>
   </div>
+  ${portalCartaAjustes()}
   <div class="row-card" style="display:block;" id="sec-respaldo">
     <p style="font-weight:600;margin:0 0 4px;">Respaldo de datos</p>
     <p class="hint" style="margin:0 0 10px;">Guarda un archivo con toda tu información, o restaura uno que ya tengas.</p>
@@ -2513,7 +2671,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.36.3</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.37.0</p>`;
 }
 
 function viewClientes(){
@@ -2536,6 +2694,7 @@ function viewNuevoCliente(){
       <label><span>Celular</span><input id="f_celular" placeholder="9999-9999 (8 dígitos)" value="${ed?ed.celular||"":""}"></label>
       <label><span>Cédula</span><input id="f_cedula" placeholder="0000-0000-00000 (13 dígitos)" value="${ed?ed.cedula||"":""}"></label>
       <label><span>Dirección</span><input id="f_direccion" value="${ed?ed.direccion||"":""}"></label>
+      ${portalBloqueCliente(ed)}
       <div class="flexrow">
         <button class="btn btn-outline" onclick="state.clienteEditId=null; state.vista='lista'; render()">Cancelar</button>
         <button class="btn btn-gold" onclick="guardarCliente()">${ed?"Guardar cambios":"Guardar cliente"}</button>
