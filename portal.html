@@ -166,7 +166,18 @@ function tarjeta(p){
        + '<p class="mut" style="margin:2px 0 0;">Total pagado: ' + money(p.totalPagado) + '</p>';
   } else {
     h += '<p class="mut" style="margin:10px 0 0;">Saldo pendiente</p><p class="big" style="margin:0;">' + moneyH(p.saldoPendiente) + '</p>';
-    if(p.proximaFecha){
+    const atras = p.cuotasVencidas > 0 && !!p.proximaFecha;
+    if(atras){
+      // Con atrasos: una sola caja con lo que debe ponerse al día (sin repetir cuotas vencidas / total vencido / cuota parcial).
+      const n = p.cuotasVencidas, d = -dias(p.proximaFecha);
+      const sing = n === 1;
+      const etiqueta = p.indef ? (sing ? "Interés atrasado" : "Intereses atrasados") : (sing ? "Cuota atrasada" : "Cuotas atrasadas");
+      const que = p.indef ? (sing ? "1 pago de interés" : n + " pagos de interés") : (sing ? "1 cuota" : n + " cuotas");
+      h += '<div class="prox venc"><span class="mut">' + etiqueta + '</span><br><b>' + money(p.montoVencido > 0 ? p.montoVencido : (p.cuotaFalta > 0 ? p.cuotaFalta : p.cuota)) + '</b>'
+         + '<div class="d">' + que + (sing ? ' · venció el ' : ' · la más antigua venció el ') + fecha(p.proximaFecha) + (d > 0 ? ' (hace ' + d + (d===1?' día':' días') + ')' : '') + '</div>'
+         + (p.mora > 0.005 ? '<div class="d">Más mora de <b>' + money(p.mora) + '</b></div>' : '')
+         + '</div>';
+    } else if(p.proximaFecha){
       const d = dias(p.proximaFecha);
       const cuando = d < 0 ? ("Venció hace " + (-d) + (d===-1?" día":" días")) : d === 0 ? "Vence hoy" : d === 1 ? "Vence mañana" : ("Vence en " + d + " días");
       const monto = p.cuotaFalta > 0 ? p.cuotaFalta : p.cuota;
@@ -176,11 +187,8 @@ function tarjeta(p){
          + (p.cuotaFalta > 0 && p.cuotaFalta < p.cuota - 0.005 ? '<div class="d mut">Ya abonó parte de esta cuota (cuota completa ' + money(p.cuota) + ').</div>' : '')
          + '</div>';
     }
-    if(p.cuotasVencidas > 0 || p.mora > 0.005){
-      h += '<div class="kv" style="margin-top:12px;">'
-         + (p.cuotasVencidas>0 ? '<div><p>Cuotas vencidas</p><b>' + p.cuotasVencidas + '</b></div><div><p>Total vencido</p><b>' + money(p.montoVencido) + '</b></div>' : '')
-         + (p.mora>0.005 ? '<div><p>Mora acumulada</p><b style="color:var(--bad)">' + money(p.mora) + '</b></div>' : '')
-         + '</div>';
+    if(!atras && p.mora > 0.005){
+      h += '<p class="mut" style="margin:12px 0 0;">Mora acumulada: <b style="color:var(--bad)">' + money(p.mora) + '</b></p>';
     }
     if(p.totalCuotas > 0){
       const pc = Math.min(100, Math.round(p.cuotasPagadas / p.totalCuotas * 100));
@@ -190,10 +198,15 @@ function tarjeta(p){
   // Capital pendiente solo se muestra aparte cuando es distinto del saldo (si hay intereses por pagar); si no, sería repetir lo mismo.
   const interesPend = Math.round(((Number(p.saldoPendiente)||0) - (Number(p.capitalPendiente)||0))*100)/100;
   const vivo = p.estado === "Activo" || p.estado === "Vencido";
+  // Con atrasos no se repite lo que ya dice la caja roja ni lo que es igual al monto prestado.
+  const conAtraso = p.cuotasVencidas > 0;
+  const verCapital = vivo && interesPend > 0.005 && !(conAtraso && Math.abs((Number(p.capitalPendiente)||0) - (Number(p.capital)||0)) < 0.005);
+  const verInteres = vivo && interesPend > 0.005 && !(conAtraso && Math.abs(interesPend - (Number(p.montoVencido)||0)) < 0.01);
   h += '<div class="kv"><div><p>Monto prestado</p><b>' + money(p.capital) + '</b></div><div><p>Total pagado</p><b>' + money(p.totalPagado) + '</b></div>'
      + '<div><p>Fecha de inicio</p><b>' + fecha(p.fechaInicio) + '</b></div>'
      + (p.tasa > 0 ? '<div><p>Tasa de interés</p><b>' + p.tasa + '%' + (adj ? ' ' + adj : '') + '</b></div>' : '')
-     + (vivo && interesPend > 0.005 ? '<div><p>Capital pendiente</p><b>' + money(p.capitalPendiente) + '</b></div><div><p>Intereses por pagar</p><b>' + money(interesPend) + '</b></div>' : '')
+     + (verCapital ? '<div><p>Capital pendiente</p><b>' + money(p.capitalPendiente) + '</b></div>' : '')
+     + (verInteres ? '<div><p>Intereses por pagar</p><b>' + money(interesPend) + '</b></div>' : '')
      + '</div>';
   // Historial de pagos (el más reciente primero)
   const pg = (p.pagos||[]).slice().reverse();
