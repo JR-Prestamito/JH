@@ -164,7 +164,7 @@ function tarjeta(p){
   let h = '<div class="card"><div class="row"><div><p class="mut" style="margin:0;">Préstamo ' + esc(p.numero) + '</p></div>' + badge + '</div>';
   if(p.estado === "Pagado" || p.estado === "Refinanciado"){
     h += '<p class="big" style="margin:6px 0 0;">' + (p.estado==="Pagado" ? "Préstamo pagado" : "Préstamo refinanciado") + '</p>'
-       + (p.estado==="Pagado" && liq ? '<p class="mut" style="margin:2px 0 0;">Liquidado por adelantado el ' + fecha(liq.fecha) + '</p>' : '');
+       + (p.estado==="Pagado" ? '<p style="margin:4px 0 0;"><span class="mut">Saldo pendiente</span> <b style="color:var(--ok);font-size:18px;">L 0.00</b></p>' : '');
   } else {
     h += '<p class="mut" style="margin:10px 0 0;">Saldo pendiente</p><p class="big" style="margin:0;">' + moneyH(p.saldoPendiente) + '</p>';
     const atras = p.cuotasVencidas > 0 && !!p.proximaFecha;
