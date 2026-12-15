@@ -709,8 +709,13 @@ function portalDesactivar(){
 }
 function portalCopiarEnlace(){
   const t = portalLink();
-  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ alert("Enlace copiado."); }, function(){ prompt("Copie el enlace:", t); }); }
-  else prompt("Copie el enlace:", t);
+  function viejo(){
+    const i = document.getElementById("f_portalLink");
+    try{ if(i){ i.focus(); i.select(); i.setSelectionRange(0, t.length); if(document.execCommand("copy")){ alert("Enlace copiado."); return; } } }catch(e){}
+    prompt("Copie el enlace:", t);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ alert("Enlace copiado."); }, viejo); }
+  else viejo();
 }
 function portalMensajeCliente(c){
   return "Hola " + c.nombre.split(" ")[0] + ", puede ver el estado de sus préstamos en " + nombreNegocio() + " desde su celular:\n" + portalLink()
@@ -738,8 +743,11 @@ function portalCartaAjustes(){
     <p class="hint" style="margin:0 0 10px;">Tus clientes ven desde su celular su saldo, próxima cuota, mora, historial de pagos y tabla de amortización, con su código y un PIN. Es solo de consulta. Se publica sola cada vez que guardas un cambio.</p>
     ${act ? `
     <p class="hint" style="margin:0 0 8px;">Estado: <b>Activo</b> · Última publicación: ${ult}</p>
-    <label><span>Dirección de la página del portal</span><input id="f_portalBase" type="text" value="${portalBaseUrl()}" oninput="state.config.portalBase=this.value.trim(); save({sinPortal:true});"></label>
-    <p class="hint" style="margin:0 0 10px;">Sube el archivo <b>portal.html</b> al mismo lugar donde está esta app (GitHub). El PIN de cada cliente se ve y se envía desde la ficha del cliente.</p>
+    <label><span>Enlace para tus clientes (es el mismo para todos)</span><input id="f_portalLink" type="text" readonly value="${portalLink()}" onclick="this.select()"></label>
+    <p class="hint" style="margin:0 0 10px;">Sube el archivo <b>portal.html</b> al mismo lugar donde está esta app (GitHub). Cada cliente entra con su código y su PIN, que se ven y se envían desde su ficha.</p>
+    <details style="margin:0 0 10px;"><summary class="hint">Cambiar la dirección de la página (solo si portal.html está en otro lugar)</summary>
+      <label><span>Dirección de portal.html</span><input id="f_portalBase" type="text" value="${portalBaseUrl()}" oninput="state.config.portalBase=this.value.trim(); save({sinPortal:true}); var l=document.getElementById('f_portalLink'); if(l) l.value=portalLink();"></label>
+    </details>
     <div class="flexrow">
       <button class="btn btn-outline" onclick="portalPublicar(false)">Publicar ahora</button>
       <button class="btn btn-outline" onclick="portalCopiarEnlace()">Copiar enlace</button>
@@ -2676,7 +2684,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.37.2</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.37.3</p>`;
 }
 
 function viewClientes(){
