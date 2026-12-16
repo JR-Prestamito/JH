@@ -2684,7 +2684,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.37.3</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.38.0</p>`;
 }
 
 function viewClientes(){
@@ -3125,7 +3125,7 @@ function viewNuevoPrestamo(){
       : editando ? `<p class="hint" style="margin-bottom:12px;">Editando ${f.codigo} — cambiar estos datos puede afectar la tabla de amortización.</p>` : ""}
     ${state.clientes.length===0 ? `<p style="color:#a32d2d;font-size:13px;">Agrega un cliente primero en la pestaña Clientes.</p>` : ""}
     <label><span>N° de préstamo</span><input id="nf_codigo" type="text" value="${f.codigo||""}" ${editando?"disabled class='campo-fijo'":""} oninput="window._nf.codigo=this.value.toUpperCase(); render()"></label>
-    <label><span>Cliente</span><select${dis} onchange="window._nf.clienteId=this.value; render()">${opts}</select></label>
+    <label><span>Cliente</span><select id="nf_cliente"${dis} onchange="window._nf.clienteId=this.value; render()">${opts}</select></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
       <label style="margin:0;"><span>Capital a financiar (L)</span><input id="nf_capital"${dis} type="text" inputmode="decimal" value="${f.capital}" oninput="window._nf.capital=filtrarDecimal(this.value); render()"></label>
       <label style="margin:0;"><span>Tasa de interés (%)</span><input id="nf_tasa"${dis} type="text" inputmode="decimal" value="${f.tasa}" oninput="window._nf.tasa=filtrarDecimal(this.value); render()"></label>
@@ -3169,6 +3169,23 @@ function abrirEditarPrestamo(id){
   requestAnimationFrame(function(){ window.scrollTo(0, 0); });
   setTimeout(function(){ window.scrollTo(0, 0); }, 80);
 }
+function faltantesPrestamo(f, incluirCliente){
+  const esIndef = f.metodo === METODOS[5];
+  const falta = [];
+  if(incluirCliente && !f.clienteId) falta.push({ txt: "Cliente", id: "nf_cliente" });
+  if(!f.capital || !(Number(f.capital) > 0)) falta.push({ txt: "Capital a financiar", id: "nf_capital" });
+  if(f.tasa === "" || f.tasa === undefined || f.tasa === null) falta.push({ txt: "Tasa de interés", id: "nf_tasa" });
+  if(!esIndef && !(Number(f.cuotas) > 0)) falta.push({ txt: "Cantidad de cuotas", id: "nf_cuotas" });
+  if(!f.fechaInicio) falta.push({ txt: "Fecha del préstamo", id: "nf_fecha" });
+  return falta;
+}
+function avisarFaltantes(falta, prefijoId){
+  const txt = falta.map(function(x){ return x.txt; });
+  const lista = txt.length > 1 ? txt.slice(0, -1).join(", ") + " y " + txt[txt.length - 1] : txt[0];
+  alert((txt.length === 1 ? "Falta completar: " : "Faltan por completar: ") + lista + ".");
+  const el = document.getElementById(falta[0].id.replace("nf_", prefijoId || "nf_"));
+  if(el){ try{ el.scrollIntoView({ block: "center" }); el.focus(); }catch(e){} }
+}
 function guardarPrestamo(){
   const f = window._nf;
   const esIndef = f.metodo === METODOS[5];
@@ -3176,7 +3193,8 @@ function guardarPrestamo(){
     alert("Este préstamo ya tiene pagos: para cambiar sus condiciones usa Refinanciar o \"Corregir con clave\".");
     return;
   }
-  if(!f.clienteId || !f.capital || !f.tasa || (!esIndef && !f.cuotas)) return;
+  const falta = faltantesPrestamo(f, true);
+  if(falta.length){ avisarFaltantes(falta); return; }
   const codigoDeseado = (f.codigo||"").trim();
   if(!codigoDeseado){ alert("Ponle un número de préstamo."); return; }
   const duplicado = state.prestamos.find(x=>x.codigo===codigoDeseado && x.id!==f.editId);
@@ -3206,11 +3224,16 @@ function abrirRefinanciar(id){
     origenId: id, enganche:"", adicional:"", tasa:p.tasa, periodo:p.periodo, metodo:p.metodo,
     cuotas: p.cuotas || "", fechaInicio: hoyISO()
   };
+  window._rf.datosIniciales = datosCalculoRefinanciar(window._rf);
   state.vista = "refinanciar";
   render();
 }
+function datosCalculoRefinanciar(f){
+  return JSON.stringify([f.adicional, String(f.tasa), f.periodo, f.metodo, String(f.cuotas)]);
+}
 function viewRefinanciar(){
   const f = window._rf;
+  if(!f.verNIIF && datosCalculoRefinanciar(f) !== f.datosIniciales) f.verNIIF = true;
   const origen = state.prestamos.find(x=>x.id===f.origenId);
   if(!origen){ state.vista="lista"; return viewPrestamos(); }
   const cli = state.clientes.find(c=>c.id===origen.clienteId);
@@ -3295,7 +3318,6 @@ function viewRefinanciar(){
       <p style="color:#fff;font-size:22px;font-weight:700;margin:4px 0 0;">${money(capitalPendiente)}</p>
       <p style="color:rgba(255,255,255,.7);font-size:12px;margin:2px 0 0;">capital pendiente a refinanciar</p>
     </div>
-    ${clasificacionHtml || `<p class="hint nota-ayuda" style="margin-bottom:12px;">Completa la tasa, cuotas y método abajo para ver aquí la clasificación NIIF PYMES (sustancial o no) de este refinanciamiento.</p>`}
     <label><span>Monto adicional a desembolsar (L, opcional)</span><input id="rf_adicional" type="text" inputmode="decimal" value="${f.adicional}" oninput="window._rf.adicional=filtrarDecimal(this.value); render()"></label>
     <label><span>Tasa de interés por período (%)</span><input id="rf_tasa" type="text" inputmode="decimal" value="${f.tasa}" oninput="window._rf.tasa=filtrarDecimal(this.value); render()"></label>
     <label><span>Período de pago</span><select onchange="window._rf.periodo=this.value; render()">${periodoOpts}</select></label>
@@ -3305,6 +3327,7 @@ function viewRefinanciar(){
     ${interesHtml}
     ${fechaHtml}
     ${previewHtml}
+    ${f.verNIIF ? clasificacionHtml : ""}
     <div class="flexrow">
       <button class="btn btn-outline" onclick="window._rf=null; state.vista='detalle'; render()">Cancelar</button>
       <button class="btn btn-gold" onclick="guardarRefinanciamiento()" ${nuevoCapital<=0?"disabled style='opacity:.4'":""}>Confirmar refinanciamiento</button>
@@ -3399,7 +3422,12 @@ function guardarRefinanciamiento(){
   const origen = state.prestamos.find(x=>x.id===f.origenId);
   if(!origen) return;
   const esIndef = f.metodo === METODOS[5];
-  if(!f.tasa || (!esIndef && !f.cuotas)) return;
+  if(!f.tasa || (!esIndef && !f.cuotas)){
+    const fl = [];
+    if(!f.tasa) fl.push({ txt: "Tasa de interés", id: "nf_tasa" });
+    if(!esIndef && !f.cuotas) fl.push({ txt: "Cantidad de cuotas", id: "nf_cuotas" });
+    avisarFaltantes(fl, "rf_"); return;
+  }
   const r = resumen(origen);
   const capitalPendiente = r.capitalPendiente || 0;
   const enganche = Number(f.enganche)||0;

@@ -203,7 +203,7 @@ function tarjeta(p){
   const conAtraso = p.cuotasVencidas > 0;
   const verCapital = vivo && interesPend > 0.005 && !(conAtraso && Math.abs((Number(p.capitalPendiente)||0) - (Number(p.capital)||0)) < 0.005);
   const verInteres = vivo && interesPend > 0.005 && !(conAtraso && Math.abs(interesPend - (Number(p.montoVencido)||0)) < 0.01);
-  h += '<div class="kv"><div><p>Monto prestado</p><b>' + money(p.capital) + '</b></div><div><p>Total pagado</p><b>' + money(p.totalPagado) + '</b></div>'
+  h += '<div class="kv"><div><p>Monto prestado</p><b>' + money(p.capital) + '</b></div><div><p>Total pagado</p><b>' + money(p.totalPagado) + '</b>' + ((p.estado==='Pagado' && (p.totalPagado-p.capital)>0.005) ? '<p style="margin:2px 0 0;font-size:11px;">Incluye ' + money(p.totalPagado-p.capital) + ' de intereses</p>' : '') + '</div>'
      + '<div><p>Fecha de inicio</p><b>' + fecha(p.fechaInicio) + '</b></div>'
      + (p.tasa > 0 ? '<div><p>Tasa de interés</p><b>' + p.tasa + '%' + (adj ? ' ' + adj : '') + '</b></div>' : '')
      + (verCapital ? '<div><p>Capital pendiente</p><b>' + money(p.capitalPendiente) + '</b></div>' : '')
