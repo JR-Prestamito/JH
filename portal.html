@@ -224,7 +224,7 @@ function tarjeta(p){
   if(!pg.length) h += '<p class="mut">Todavía no hay pagos registrados.</p>';
   else h += '<div class="scroll"><table><tr><th>Fecha</th><th>Detalle</th><th class="r">Monto</th></tr>' + pg.map(function(x){
     const tipo = x.tipo === "abono_capital" ? "Abono a capital" : x.tipo === "enganche" ? "Enganche" : x.liquidacion ? "Liquidación" : "Pago";
-    return '<tr><td>' + fecha(x.fecha) + '</td><td>' + tipo + (x.mora>0.005 ? '<br><span class="mut">Mora: ' + money(x.mora) + '</span>' : '') + '</td><td class="r">' + money(x.monto) + '</td></tr>';
+    return '<tr><td>' + fecha(x.fecha) + '</td><td>' + tipo + (x.mora>0.005 ? '<br><span class="mut">Mora: ' + money(x.mora) + '</span>' : '') + (x.antes ? '<br><span class="mut">Antes del cambio de condiciones</span>' : '') + '</td><td class="r">' + money(x.monto) + '</td></tr>';
   }).join("") + '</table></div>';
   h += '</details>';
   // Tabla de amortización

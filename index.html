@@ -648,14 +648,23 @@ function portalDatosPrestamo(p){
   let dg = { interes:0, capital:0 };
   try{ dg = desglosePagado(p); }catch(e){}
   const moraPag = (p.pagos||[]).reduce(function(s,x){ return s + (Number(x.mora)||0); }, 0);
+  // Enganche vigente (cuenta como capital pagado) y cobros de antes de modificaciones del mismo préstamo.
+  const engV = (p.pagos||[]).filter(function(x){ return x.tipo==="enganche"; }).reduce(function(s,x){ return s + (Number(x.monto)||0); }, 0);
+  let ar = { interes:0, capital:0, mora:0, enganche:0 }, previos = [];
+  try{ ar = desgloseCobrosArchivados(p); previos = pagosArchivados(p); }catch(e){}
+  const capTot = (dg.capital||0) + engV + (ar.capital||0) + (ar.enganche||0);
+  const intTot = (dg.interes||0) + (ar.interes||0);
+  const totTot = Math.max(r.totalPagado||0, (dg.capital||0)+(dg.interes||0)) + engV + (ar.capital||0) + (ar.interes||0) + (ar.enganche||0);
+  const mapPago = function(antes){ return function(x){ return { fecha:x.fecha, monto:round2(Number(x.monto)||0), mora:round2(Number(x.mora)||0), tipo:x.tipo||"", liquidacion:!!x.liquidacion, antes:antes }; }; };
+  const histPagos = previos.map(mapPago(true)).concat((p.pagos||[]).map(mapPago(false))).sort(function(a,b){ return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0; });
   return {
-    numero: p.codigo, metodo: p.metodo||"", capitalPagado: round2(dg.capital||0), interesPagado: round2(dg.interes||0), moraPagada: round2(moraPag), estado: estado, periodo: p.periodo||"", tasa: Number(p.tasa)||0, indef: indef, capital: Number(p.capital)||0, fechaInicio: p.fechaInicio||"",
+    numero: p.codigo, metodo: p.metodo||"", capitalPagado: round2(capTot), interesPagado: round2(intTot), moraPagada: round2(moraPag + (ar.mora||0)), estado: estado, periodo: p.periodo||"", tasa: Number(p.tasa)||0, indef: indef, capital: Number(p.capital)||0, fechaInicio: p.fechaInicio||"",
     saldoPendiente: round2(r.saldoPendiente||0), capitalPendiente: round2(r.capitalPendiente||0),
     cuota: round2(r.cuotaActual ? r.cuotaActual.cuota : (r.cuota||0)), cuotaFalta: pen ? round2(r.faltaEnCuotaActual||0) : 0,
     proximaFecha: r.proximaFecha||null,
     cuotasVencidas: pen ? pen.nVenc : 0, montoVencido: pen && pen.nVenc>0 ? pen.monto : 0, mora: pen ? pen.mora : 0,
-    cuotasPagadas: r.pagosHechos||0, totalCuotas: tabla.length, totalPagado: round2(Math.max(r.totalPagado||0, (dg.capital||0)+(dg.interes||0))),
-    pagos: (p.pagos||[]).slice(-150).map(function(x){ return { fecha:x.fecha, monto:round2(Number(x.monto)||0), mora:round2(Number(x.mora)||0), tipo:x.tipo||"", liquidacion:!!x.liquidacion }; }),
+    cuotasPagadas: r.pagosHechos||0, totalCuotas: tabla.length, totalPagado: round2(totTot),
+    pagos: histPagos.slice(-150),
     tabla: tabla.slice(0, LIM).map(function(f,i){ return { n:f.n, fecha:f.fecha, cuota:round2(f.cuota), interes:round2(f.interes||0), abono:round2(f.abono||0), saldo:round2(f.saldo||0), pagada: i < (r.pagosHechos||0) }; }),
     tablaRecortada: tabla.length > LIM
   };
@@ -2251,14 +2260,30 @@ function verOcultarClaveSync(){
 // Lo que se guarda en la nube junto a los datos: la mora, el abono por días, el nombre del negocio y los 4 mensajes
 // (WhatsApp y SMS, recordatorio y pendiente) y el acceso al portal del cliente (así no cambian los enlaces si cambias de celular). La clave y la huella NUNCA se suben.
 const CLAVES_CONFIG_NUBE = ["portalActivo","portalNegocio","portalSecreto","portalBase","abonoPorDias","nombreNegocio","plantillaRecordatorio","plantillaPendiente","plantillaSmsRecordatorio","plantillaSmsPendiente"];
+function mezclarBitacora(extra){
+  try{
+    const seen = {}, out = [];
+    (state.config.bitacora||[]).concat(Array.isArray(extra) ? extra : []).forEach(function(e){
+      if(!e || !e.f) return;
+      const k = e.f + "|" + e.t + "|" + e.i;
+      if(seen[k]) return;
+      seen[k] = 1; out.push(e);
+    });
+    out.sort(function(x,y){ return x.f < y.f ? 1 : x.f > y.f ? -1 : 0; });
+    if(out.length > 300) out.length = 300;
+    state.config.bitacora = out;
+  }catch(e){}
+}
 function configNube(){
-  const c = { tasaMoraDiaria: state.config.tasaMoraDiaria };
+  const c = { tasaMoraDiaria: state.config.tasaMoraDiaria, bitacora: (state.config.bitacora||[]).slice(0,300), umbralModificacionSustancial: state.config.umbralModificacionSustancial };
   CLAVES_CONFIG_NUBE.forEach(function(k){ c[k] = (k === "abonoPorDias" || k === "portalActivo") ? state.config[k]===true : (state.config[k]||""); });
   return c;
 }
 function aplicarConfigNube(c){
   if(!c) return;
   if(c.tasaMoraDiaria!==undefined) state.config.tasaMoraDiaria = c.tasaMoraDiaria;
+  if(c.umbralModificacionSustancial!==undefined) state.config.umbralModificacionSustancial = c.umbralModificacionSustancial;
+  mezclarBitacora(c.bitacora);
   CLAVES_CONFIG_NUBE.forEach(function(k){
     if(k.indexOf("portal")===0 && !c.portalNegocio) return;   // esa copia no tenía portal: se conserva el de este celular
     if(c[k]!==undefined) state.config[k] = c[k];
@@ -2687,7 +2712,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.38.2</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.39.0</p>`;
 }
 
 function viewClientes(){
