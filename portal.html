@@ -233,7 +233,7 @@ function tarjeta(p){
     const sig = tb.findIndex(function(f){ return !f.pagada; });
     h += '<details><summary>Tabla de amortización</summary><p class="mut" style="margin:8px 0 0;">Montos en lempiras.</p><div class="scroll"><table class="tb"><tr><th>#</th><th>Fecha</th><th class="r">Cuota</th><th class="r">Interés</th><th class="r">Capital</th><th class="r">Saldo</th></tr>'
        + tb.map(function(f,i){
-           return '<tr class="' + (f.pagada?"pg":(i===sig?"sig":"")) + '"><td>' + f.n + '</td><td class="nw">' + fechaC(f.fecha) + '</td><td class="r">' + num(f.cuota) + '</td><td class="r">' + num(f.interes) + '</td><td class="r">' + num(f.abono) + '</td><td class="r">' + num(f.saldo) + '</td></tr>';
+           return '<tr class="' + (f.pagada?"pg":(i===sig?"sig":"")) + '"><td>' + f.n + '</td><td class="nw">' + fechaC(f.fecha) + '</td><td class="r">' + num(f.cuota) + '</td><td class="r">' + num(f.interes) + '</td><td class="r">' + num(f.abono) + ((f.abono - (f.cuota - f.interes)) > 0.005 && f.pagada ? '<br><span class="mut" style="font-size:10px;">incl. abono ' + num(f.abono - (f.cuota - f.interes)) + '</span>' : '') + '</td><td class="r">' + num(f.saldo) + '</td></tr>';
          }).join("") + '</table></div>' + (p.tablaRecortada ? '<p class="mut">Se muestran las primeras ' + tb.length + ' cuotas.</p>' : '') + '</details>';
   }
   return h + '</div>';

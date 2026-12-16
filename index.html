@@ -654,7 +654,7 @@ function portalDatosPrestamo(p){
     cuota: round2(r.cuotaActual ? r.cuotaActual.cuota : (r.cuota||0)), cuotaFalta: pen ? round2(r.faltaEnCuotaActual||0) : 0,
     proximaFecha: r.proximaFecha||null,
     cuotasVencidas: pen ? pen.nVenc : 0, montoVencido: pen && pen.nVenc>0 ? pen.monto : 0, mora: pen ? pen.mora : 0,
-    cuotasPagadas: r.pagosHechos||0, totalCuotas: tabla.length, totalPagado: round2(r.totalPagado||0),
+    cuotasPagadas: r.pagosHechos||0, totalCuotas: tabla.length, totalPagado: round2(Math.max(r.totalPagado||0, (dg.capital||0)+(dg.interes||0))),
     pagos: (p.pagos||[]).slice(-150).map(function(x){ return { fecha:x.fecha, monto:round2(Number(x.monto)||0), mora:round2(Number(x.mora)||0), tipo:x.tipo||"", liquidacion:!!x.liquidacion }; }),
     tabla: tabla.slice(0, LIM).map(function(f,i){ return { n:f.n, fecha:f.fecha, cuota:round2(f.cuota), interes:round2(f.interes||0), abono:round2(f.abono||0), saldo:round2(f.saldo||0), pagada: i < (r.pagosHechos||0) }; }),
     tablaRecortada: tabla.length > LIM
@@ -2687,7 +2687,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.38.1</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.38.2</p>`;
 }
 
 function viewClientes(){
