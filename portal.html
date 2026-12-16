@@ -43,6 +43,7 @@
   .prox b{font-size:20px;} .prox .d{font-size:14px;margin-top:2px;}
   .bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:14px 0 6px;}
   .bar i{display:block;height:100%;background:var(--ok);border-radius:6px;}
+  .sec{margin:16px 0 0;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);}
   .kv{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:14px;}
   .kv p{margin:0;font-size:12px;color:var(--mut);} .kv b{display:block;font-size:16px;color:var(--ink);margin-top:1px;}
   details{border-top:1px solid var(--line);margin-top:14px;}
@@ -203,12 +204,29 @@ function tarjeta(p){
   const conAtraso = p.cuotasVencidas > 0;
   const verCapital = vivo && interesPend > 0.005 && !(conAtraso && Math.abs((Number(p.capitalPendiente)||0) - (Number(p.capital)||0)) < 0.005);
   const verInteres = vivo && interesPend > 0.005 && !(conAtraso && Math.abs(interesPend - (Number(p.montoVencido)||0)) < 0.01);
-  h += '<div class="kv"><div><p>Monto prestado</p><b>' + money(p.capital) + '</b></div><div><p>Total pagado</p><b>' + money(p.totalPagado) + '</b>' + ((p.estado==='Pagado' && (p.totalPagado-p.capital)>0.005) ? '<p style="margin:2px 0 0;font-size:11px;">Incluye ' + money(p.totalPagado-p.capital) + ' de intereses</p>' : '') + '</div>'
-     + '<div><p>Fecha de inicio</p><b>' + fecha(p.fechaInicio) + '</b></div>'
-     + (p.tasa > 0 ? '<div><p>Tasa de interés</p><b>' + p.tasa + '%' + (adj ? ' ' + adj : '') + '</b></div>' : '')
-     + (verCapital ? '<div><p>Capital pendiente</p><b>' + money(p.capitalPendiente) + '</b></div>' : '')
-     + (verInteres ? '<div><p>Intereses por pagar</p><b>' + money(interesPend) + '</b></div>' : '')
+  const T = function(l,v){ return '<div><p>' + l + '</p><b>' + v + '</b></div>'; };
+  const SEC = function(t){ return '<p class="sec">' + t + '</p>'; };
+  const tieneDes = p.capitalPagado !== undefined;
+  // 1) Condiciones del préstamo
+  h += SEC('El préstamo') + '<div class="kv" style="margin-top:6px;">'
+     + T('Monto prestado', money(p.capital))
+     + T('Fecha de inicio', fecha(p.fechaInicio))
+     + (p.tasa > 0 ? T('Tasa de interés', p.tasa + '%' + (adj ? ' ' + adj : '')) : '')
+     + (p.metodo ? T('Método', esc(p.metodo)) : '')
      + '</div>';
+  // 2) Lo pagado: total = capital + interés
+  h += SEC('Lo que ha pagado') + '<div class="kv" style="margin-top:6px;">'
+     + (tieneDes && p.totalPagado > 0.005 ? '<div style="grid-column:1/-1;"><p>Total pagado</p><b>' + money(p.totalPagado) + '</b></div>' : T('Total pagado', money(p.totalPagado)))
+     + (tieneDes && p.totalPagado > 0.005 ? T('Capital pagado', money(p.capitalPagado)) + T('Interés pagado', money(p.interesPagado)) : '')
+     + (tieneDes && p.moraPagada > 0.005 ? T('Mora pagada', money(p.moraPagada)) : '')
+     + '</div>';
+  // 3) Lo que falta (solo préstamos vigentes y solo si aporta algo distinto del saldo)
+  if(verCapital || verInteres){
+    h += SEC('Lo que falta') + '<div class="kv" style="margin-top:6px;">'
+       + (verCapital ? T('Capital pendiente', money(p.capitalPendiente)) : '')
+       + (verInteres ? T('Intereses por pagar', money(interesPend)) : '')
+       + '</div>';
+  }
   // Historial de pagos (el más reciente primero)
   const pg = (p.pagos||[]).slice().reverse();
   h += '<details><summary>Historial de pagos (' + pg.length + ')</summary>';

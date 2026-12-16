@@ -645,8 +645,11 @@ function portalDatosPrestamo(p){
   const pen = r.estado==="Activo" ? calcularPendiente(p, r, hoy) : null;
   const indef = p.metodo === METODOS[5];
   const tabla = indef ? [] : (r.tabla||[]);
+  let dg = { interes:0, capital:0 };
+  try{ dg = desglosePagado(p); }catch(e){}
+  const moraPag = (p.pagos||[]).reduce(function(s,x){ return s + (Number(x.mora)||0); }, 0);
   return {
-    numero: p.codigo, estado: estado, periodo: p.periodo||"", tasa: Number(p.tasa)||0, indef: indef, capital: Number(p.capital)||0, fechaInicio: p.fechaInicio||"",
+    numero: p.codigo, metodo: p.metodo||"", capitalPagado: round2(dg.capital||0), interesPagado: round2(dg.interes||0), moraPagada: round2(moraPag), estado: estado, periodo: p.periodo||"", tasa: Number(p.tasa)||0, indef: indef, capital: Number(p.capital)||0, fechaInicio: p.fechaInicio||"",
     saldoPendiente: round2(r.saldoPendiente||0), capitalPendiente: round2(r.capitalPendiente||0),
     cuota: round2(r.cuotaActual ? r.cuotaActual.cuota : (r.cuota||0)), cuotaFalta: pen ? round2(r.faltaEnCuotaActual||0) : 0,
     proximaFecha: r.proximaFecha||null,
@@ -2684,7 +2687,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.38.0</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.38.1</p>`;
 }
 
 function viewClientes(){
