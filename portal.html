@@ -205,28 +205,19 @@ function tarjeta(p){
   const verCapital = vivo && interesPend > 0.005 && !(conAtraso && Math.abs((Number(p.capitalPendiente)||0) - (Number(p.capital)||0)) < 0.005);
   const verInteres = vivo && interesPend > 0.005 && !(conAtraso && Math.abs(interesPend - (Number(p.montoVencido)||0)) < 0.01);
   const T = function(l,v){ return '<div><p>' + l + '</p><b>' + v + '</b></div>'; };
-  const SEC = function(t){ return '<p class="sec">' + t + '</p>'; };
-  const tieneDes = p.capitalPagado !== undefined;
-  // 1) Condiciones del préstamo
-  h += SEC('El préstamo') + '<div class="kv" style="margin-top:6px;">'
+  const tieneDes = p.capitalPagado !== undefined && p.totalPagado > 0.005;
+  const metodoCorto = String(p.metodo||"").replace(/\s*\(.*\)\s*$/, "");
+  h += '<div class="kv">'
      + T('Monto prestado', money(p.capital))
-     + T('Fecha de inicio', fecha(p.fechaInicio))
-     + (p.tasa > 0 ? T('Tasa de interés', p.tasa + '%' + (adj ? ' ' + adj : '')) : '')
-     + (p.metodo ? T('Método', esc(p.metodo)) : '')
-     + '</div>';
-  // 2) Lo pagado: total = capital + interés
-  h += SEC('Lo que ha pagado') + '<div class="kv" style="margin-top:6px;">'
-     + (tieneDes && p.totalPagado > 0.005 ? '<div style="grid-column:1/-1;"><p>Total pagado</p><b>' + money(p.totalPagado) + '</b></div>' : T('Total pagado', money(p.totalPagado)))
-     + (tieneDes && p.totalPagado > 0.005 ? T('Capital pagado', money(p.capitalPagado)) + T('Interés pagado', money(p.interesPagado)) : '')
+     + T('Total pagado', money(p.totalPagado))
+     + (tieneDes ? T('Capital pagado', money(p.capitalPagado)) + T('Interés pagado', money(p.interesPagado)) : '')
      + (tieneDes && p.moraPagada > 0.005 ? T('Mora pagada', money(p.moraPagada)) : '')
+     + (verCapital ? T('Capital pendiente', money(p.capitalPendiente)) : '')
+     + (verInteres ? T('Intereses por pagar', money(interesPend)) : '')
+     + (p.tasa > 0 ? T('Tasa de interés', p.tasa + '%' + (adj ? ' ' + adj : '')) : '')
+     + (metodoCorto ? T('Método', esc(metodoCorto)) : '')
+     + T('Fecha de inicio', fecha(p.fechaInicio))
      + '</div>';
-  // 3) Lo que falta (solo préstamos vigentes y solo si aporta algo distinto del saldo)
-  if(verCapital || verInteres){
-    h += SEC('Lo que falta') + '<div class="kv" style="margin-top:6px;">'
-       + (verCapital ? T('Capital pendiente', money(p.capitalPendiente)) : '')
-       + (verInteres ? T('Intereses por pagar', money(interesPend)) : '')
-       + '</div>';
-  }
   // Historial de pagos (el más reciente primero)
   const pg = (p.pagos||[]).slice().reverse();
   h += '<details><summary>Historial de pagos (' + pg.length + ')</summary>';
