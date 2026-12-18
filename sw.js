@@ -1,11 +1,11 @@
-// JR Prestamito BETA - Service Worker (v2)
+// JR Prestamito BETA - Service Worker (v3)
 // - Permite abrir la app sin internet (guarda una copia de la app y de las librerías de Excel/PDF).
 // - AVISA cuando hay una versión nueva (igual que la versión PRO): la versión nueva se descarga en
 //   segundo plano, pero NO se usa hasta que la persona toca "Actualizar".
 // - Detecta la versión nueva comparando el CONTENIDO de index.html, así que ya no hace falta
 //   acordarse de cambiar ningún número: basta con subir el index.html nuevo.
 // Los datos viven en localStorage del teléfono; este archivo no los toca.
-const SW_VERSION = "beta-v2";
+const SW_VERSION = "beta-v3";
 const CACHE_APP   = "jrp-beta-app";    // la copia de la app que se está usando
 const CACHE_NUEVA = "jrp-beta-nueva";  // la versión nueva ya descargada, esperando que toquen "Actualizar"
 const CACHE_LIBS  = "jrp-beta-libs";   // librerías de Excel y PDF
@@ -117,6 +117,10 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+
+  // El portal del cliente (portal.html) NO es parte de la app: se deja pasar directo a la red
+  // para que, aunque este celular tenga la app instalada, el enlace abra el portal y no la app.
+  if (url.origin === self.location.origin && url.pathname.endsWith("/portal.html")) return;
 
   // La app (index.html): se usa la copia guardada (abre rápido y sin internet) y, en segundo plano,
   // se revisa si hay una versión nueva para avisar. Si no hay copia, va a la red.
