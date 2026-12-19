@@ -2262,9 +2262,10 @@ function verOcultarClaveSync(){
 const CLAVES_CONFIG_NUBE = ["portalActivo","portalNegocio","portalSecreto","portalBase","abonoPorDias","nombreNegocio","plantillaRecordatorio","plantillaPendiente","plantillaSmsRecordatorio","plantillaSmsPendiente"];
 function mezclarBitacora(extra){
   try{
+    const lim = state.config.bitacoraLimpiadoEn || "";
     const seen = {}, out = [];
     (state.config.bitacora||[]).concat(Array.isArray(extra) ? extra : []).forEach(function(e){
-      if(!e || !e.f) return;
+      if(!e || !e.f || (lim && e.f <= lim)) return;
       const k = e.f + "|" + e.t + "|" + e.i;
       if(seen[k]) return;
       seen[k] = 1; out.push(e);
@@ -2274,8 +2275,15 @@ function mezclarBitacora(extra){
     state.config.bitacora = out;
   }catch(e){}
 }
+function jrLimpiarBitacora(){
+  { const si = confirm("¿Limpiar el historial de cambios? Se borran las anotaciones de este y de tus otros celulares que usen la misma nube. Esto no se puede deshacer.");
+    if(!si) return;
+    state.config.bitacoraLimpiadoEn = new Date().toISOString();
+    state.config.bitacora = [];
+    save(); render(); }
+}
 function configNube(){
-  const c = { tasaMoraDiaria: state.config.tasaMoraDiaria, bitacora: (state.config.bitacora||[]).slice(0,300), umbralModificacionSustancial: state.config.umbralModificacionSustancial };
+  const c = { tasaMoraDiaria: state.config.tasaMoraDiaria, bitacora: (state.config.bitacora||[]).slice(0,300), bitacoraLimpiadoEn: state.config.bitacoraLimpiadoEn||"", umbralModificacionSustancial: state.config.umbralModificacionSustancial };
   CLAVES_CONFIG_NUBE.forEach(function(k){ c[k] = (k === "abonoPorDias" || k === "portalActivo") ? state.config[k]===true : (state.config[k]||""); });
   return c;
 }
@@ -2283,6 +2291,7 @@ function aplicarConfigNube(c){
   if(!c) return;
   if(c.tasaMoraDiaria!==undefined) state.config.tasaMoraDiaria = c.tasaMoraDiaria;
   if(c.umbralModificacionSustancial!==undefined) state.config.umbralModificacionSustancial = c.umbralModificacionSustancial;
+  if(c.bitacoraLimpiadoEn && c.bitacoraLimpiadoEn > (state.config.bitacoraLimpiadoEn||"")) state.config.bitacoraLimpiadoEn = c.bitacoraLimpiadoEn;
   mezclarBitacora(c.bitacora);
   CLAVES_CONFIG_NUBE.forEach(function(k){
     if(k.indexOf("portal")===0 && !c.portalNegocio) return;   // esa copia no tenía portal: se conserva el de este celular
@@ -2712,7 +2721,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.39.0</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.39.1</p>`;
 }
 
 function viewClientes(){
@@ -3082,7 +3091,7 @@ function jrHistorialGlobalHtml(){
   const lista = (state.config.bitacora || []).slice(0, 50);
   return `<p style="font-weight:600;margin:0 0 4px;">Historial de cambios</p>
     <p class="hint" style="margin:0 0 8px;">Se anotan las correcciones de préstamos con pagos y los pagos o préstamos eliminados.</p>
-    ${lista.length ? lista.map(jrBitacoraItemHtml).join("") : `<p class="hint" style="margin:0;">Todavía no hay cambios registrados.</p>`}`;
+    ${lista.length ? lista.map(jrBitacoraItemHtml).join("") + `<div class="flexrow" style="margin-top:10px;"><button class="btn btn-outline" onclick="jrLimpiarBitacora()">Limpiar historial</button></div>` : `<p class="hint" style="margin:0;">Todavía no hay cambios registrados.</p>`}`;
 }
 function abrirCorreccionPrestamo(){
   const f = window._nf;
