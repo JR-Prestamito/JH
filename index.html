@@ -991,8 +991,7 @@ function jrMananaISO(){ const d = new Date(); d.setDate(d.getDate()+1); return d
 function fmtDateCompacto(dateStr){
   if(!dateStr) return "—";
   const d = new Date(dateStr + "T00:00:00");
-  const meses = ["ene","feb","mar","abr","may","jun","jul","ago","sept","oct","nov","dic"];
-  return `${String(d.getDate()).padStart(2,"0")}-${meses[d.getMonth()]}-${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2,"0")}\u00a0${MESES_ABR[d.getMonth()]}\u00a0${d.getFullYear()}`;
 }
 function fmtDateCorta(dateStr){
   if(!dateStr) return "—";
@@ -1972,7 +1971,7 @@ function datosReporteGeneral(){
     const r = resumen(p);
     const atraso = r.proximaFecha ? diasAtraso(r.proximaFecha) : 0;
     return { codigo:p.codigo, cliente:(cli?cli.nombre:"—"), capital:money(p.capital), estado:(atraso>0 ? "Vencido" : r.estado),
-             saldo:money(r.saldoPendiente), prox:(r.proximaFecha ? fmtDateCorta(r.proximaFecha) : "—") };
+             saldo:money(r.saldoPendiente), prox:(r.proximaFecha ? fmtDateCompacto(r.proximaFecha) : "—") };
   });
   return { prestado:prestado, cobrado:cobrado, filas:filas };
 }
@@ -2233,7 +2232,7 @@ function viewReporteModificaciones(){
   const totalNoSustanciales = eventos.filter(e=>e.tipo==="no_sustancial").length;
   const td = "padding:5px 6px;white-space:nowrap;";
   const filas = eventos.map(e=>`<tr>
-      <td style="${td}">${fmtDateCorta(e.fecha)}</td>
+      <td style="${td}">${fmtDateCompacto(e.fecha)}</td>
       <td style="${td}">${e.codigo}${e.tipo==="sustancial"&&e.codigoOrigen!=="—"?` <span style="color:#8a8680;font-size:11px;">(de ${e.codigoOrigen})</span>`:""}</td>
       <td style="${td}">${e.cliente}</td>
       <td style="${td}">${e.tipo==="sustancial"?"Sustancial":"No sustancial"}</td>
@@ -4012,7 +4011,7 @@ function pdfReporteModificaciones(){
   const filas = eventos.map(function(e){
     const g = Math.abs(e.gananciaPerdida)>=0.005 ? {t:money(e.gananciaPerdida), color:(e.gananciaPerdida>=0?[0,121,106]:[163,45,45])} : "—";
     const tasa = (e.tasaAntes!=null && e.tasaAntes!==e.tasaDespues) ? (e.tasaAntes+"% a "+e.tasaDespues+"%") : (e.tasaDespues+"%");
-    return [fmtDateCorta(e.fecha), e.codigo + (e.tipo==="sustancial" && e.codigoOrigen!=="—" ? " (de "+e.codigoOrigen+")" : ""), e.cliente,
+    return [fmtDateCompacto(e.fecha), e.codigo + (e.tipo==="sustancial" && e.codigoOrigen!=="—" ? " (de "+e.codigoOrigen+")" : ""), e.cliente,
             e.tipo==="sustancial" ? "Sustancial" : "No sustancial", e.capitalAntes!=null ? money(e.capitalAntes) : "—", money(e.capitalDespues), tasa, g];
   });
   y = jrPDFTabla(doc, y, cols, filas, {fontSize:8}) + 6;
