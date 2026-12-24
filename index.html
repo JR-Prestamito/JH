@@ -1769,6 +1769,8 @@ function render(){
     if(elp) elp.focus();
     return;
   }
+  // Si Ajustes ya se abrió con la clave en esta sesión, volver con "atrás" no vuelve a pedirla.
+  if(state.vista==="ajustesClave" && state.tab==="inicio" && (state.ajustesDesbloqueado || !state.config.pin)) state.vista = "ajustes";
   document.getElementById("app").style.padding = "";
   document.getElementById("app").style.background = "";
   guardarNav();
@@ -2738,7 +2740,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.40.1</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.40.2</p>`;
 }
 
 function viewClientes(){
