@@ -51,9 +51,9 @@
   [data-theme="dark"] .jr-modal-card{background:#1B212C;}
   [data-theme="dark"] .jr-modal-msg{color:#F3F0E8;}
   header{background:var(--navy);padding:calc(20px + env(safe-area-inset-top)) 16px 16px;position:sticky;top:0;z-index:400;}
-  header p{color:var(--gold);font-weight:700;font-size:12px;margin:0 0 2px;letter-spacing:.04em;}
+  header p{color:var(--gold);font-weight:700;font-size:11px;margin:0 0 2px;letter-spacing:.04em;}
   body, input, select, textarea, button{font-variant-numeric:tabular-nums lining-nums;}
-  header h1{color:#fff;font-size:20px;margin:0;font-weight:600;}
+  header h1{color:#fff;font-size:19px;margin:0;font-weight:600;}
   .content{padding:16px;}
   /* Botón flotante de "+" (Clientes y Préstamos): el contenedor se centra igual que la
      barra inferior (mismo truco de max-width) pero no captura toques (pointer-events:none),
@@ -266,8 +266,8 @@
   [data-theme="dark"] #jr-aviso-version .jr-av-card{background:#1b2a4a;color:#e5e1d8;}
   [data-theme="dark"] #jr-aviso-version .jr-av-sub,[data-theme="dark"] #jr-aviso-version .jr-av-x{color:#8a8680;}
 .bt-saludo{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 4px;margin:0 0 10px;}
-.bt-saludo b{font-size:20px;font-weight:700;color:#1B2A4A;letter-spacing:-.01em;}
-.bt-saludo span{font-size:13px;color:#8a8680;white-space:nowrap;}
+.bt-saludo b{font-size:16px;font-weight:700;color:#1B2A4A;letter-spacing:-.01em;}
+.bt-saludo span{font-size:12px;color:#8a8680;white-space:nowrap;}
 [data-theme="dark"] .bt-saludo b{color:#F3F0E8;}
 [data-theme="dark"] .bt-saludo span{color:rgba(243,240,232,.72);}
 .rec-overlay{position:fixed;inset:0;z-index:9600;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(6,10,20,.66);}
@@ -750,7 +750,7 @@ function portalNuevoPin(id){
 }
 function portalCartaAjustes(){
   const act = portalActivo();
-  const ult = state.config.portalUltima ? new Date(state.config.portalUltima).toLocaleString("es-HN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}) : "—";
+  const ult = state.config.portalUltima ? fmtFechaHora(state.config.portalUltima) : "—";
   return `<div class="row-card" style="display:block;" id="sec-portal">
     <p style="font-weight:600;margin:0 0 4px;">Portal del cliente</p>
     <p class="hint" style="margin:0 0 10px;">Tus clientes ven desde su celular su saldo, próxima cuota, mora, historial de pagos y tabla de amortización, con su código y un PIN. Es solo de consulta. Se publica sola cada vez que guardas un cambio.</p>
@@ -898,10 +898,19 @@ function addDays(dateStr, days){
   const dd = String(d.getDate()).padStart(2,"0");
   return `${y}-${m}-${dd}`;
 }
+const MESES_ABR = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 function fmtDate(dateStr){
   if(!dateStr) return "—";
   const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("es-HN", {day:"2-digit", month:"short", year:"numeric"});
+  if(isNaN(d)) return "—";
+  // "24 dic 2026": más corto y limpio que la versión del sistema ("24 de dic de 2026")
+  return String(d.getDate()).padStart(2,"0") + " " + MESES_ABR[d.getMonth()] + " " + d.getFullYear();
+}
+// Fecha y hora: "24 dic 2026, 2:05 p. m."
+function fmtFechaHora(x){
+  const d = new Date(x);
+  if(isNaN(d)) return "";
+  return String(d.getDate()).padStart(2,"0") + " " + MESES_ABR[d.getMonth()] + " " + d.getFullYear() + ", " + d.toLocaleTimeString("es-HN", {hour:"2-digit", minute:"2-digit"});
 }
 // Fecha compacta (DD/MM/AA), solo para la tabla de amortización — con el formato largo de
 // fmtDate ("07 de ago de 2026") esa columna se partía en dos líneas siempre.
@@ -1572,8 +1581,8 @@ function viewBloqueo(){
     <div style="width:92px;height:92px;border-radius:24px;background:${GOLD};display:flex;align-items:center;justify-content:center;color:${NAVY};font-weight:700;font-size:34px;margin-bottom:18px;box-shadow:0 8px 24px rgba(0,0,0,.25);"><span class="jr-sigla">${sigla}</span></div>
     <div style="text-align:center;margin:0 0 22px;"><b style="display:block;font-size:20px;font-weight:700;color:#F3F0E8;letter-spacing:-.01em;">${saludoBq.saludo}</b><span style="display:block;margin-top:3px;font-size:13px;color:rgba(243,240,232,.7);">${saludoBq.fecha}</span></div>
     ${state.config.pin ? `<p style="text-align:center;margin:0 0 12px;color:rgba(255,255,255,.6);font-size:13px;">Ingresar clave</p>
-    <input type="password" id="f_pinIngresado" inputmode="${modoClave()}" autocomplete="off" class="input-clave-bloqueo"
-      style="width:100%;max-width:220px;text-align:center;font-size:22px;letter-spacing:6px;padding:12px;border-radius:12px;box-sizing:border-box;"
+    <input type="text" id="f_pinIngresado" inputmode="${modoClave()}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" class="input-clave-bloqueo"
+      style="width:100%;max-width:220px;text-align:center;font-size:22px;letter-spacing:6px;padding:12px;border-radius:12px;box-sizing:border-box;-webkit-text-security:disc;"
       maxlength="32" placeholder="••••" onkeypress="if(event.key==='Enter') intentarDesbloquear()" oninput="autoIntentarSiListo(this.value, intentarDesbloquear)">
     <a href="javascript:void(0)" onclick="olvidoClavePregunta()" style="color:rgba(255,255,255,.55);font-size:12.5px;margin-top:18px;text-decoration:underline;">¿Olvidaste tu clave?</a>` : `<button class="btn btn-gold" style="max-width:220px;width:100%;" onclick="entrarSinClave()">Ingresar</button>`}
   </div>`;
@@ -1744,6 +1753,14 @@ function render(){
   sincronizarTemaAuto();
   document.documentElement.setAttribute("data-theme", state.config.temaOscuro ? "dark" : "light");
   if(!state.desbloqueado){
+    // Si la pantalla de clave ya está dibujada, NO se reconstruye (otro render, como el de la
+    // licencia o la nube, borraría los dígitos que la persona ya iba escribiendo): solo se vuelve
+    // a poner el cursor.
+    const yaPuesto = document.getElementById("f_pinIngresado");
+    if(yaPuesto && document.getElementById("app").contains(yaPuesto)){
+      if(document.activeElement !== yaPuesto) yaPuesto.focus();
+      return;
+    }
     const appEl = document.getElementById("app");
     appEl.style.padding = "0";
     appEl.style.background = NAVY;
@@ -2634,7 +2651,7 @@ function viewAjustes(){
       <input type="checkbox" id="f_autoSync" style="width:auto;" ${state.config.autoSync!==false?"checked":""} onchange="state.config.autoSync=this.checked; save({sinAutoSync:true});">
       <span style="font-size:14px;">Guardar automáticamente en la nube después de cada cambio</span>
     </label>
-    ${(state.config.ultimaSubida || state.config.ultimaDescarga) ? `<p class="hint" style="margin:0 0 10px;">${state.config.ultimaSubida?`↑ Última subida: ${new Date(state.config.ultimaSubida).toLocaleString("es-HN")}`:""}${(state.config.ultimaSubida && state.config.ultimaDescarga)?" · ":""}${state.config.ultimaDescarga?`↓ Última descarga: ${new Date(state.config.ultimaDescarga).toLocaleString("es-HN")}`:""}</p>` : ""}
+    ${(state.config.ultimaSubida || state.config.ultimaDescarga) ? `<p class="hint" style="margin:0 0 10px;">${state.config.ultimaSubida?`↑ Última subida: ${fmtFechaHora(state.config.ultimaSubida)}`:""}${(state.config.ultimaSubida && state.config.ultimaDescarga)?" · ":""}${state.config.ultimaDescarga?`↓ Última descarga: ${fmtFechaHora(state.config.ultimaDescarga)}`:""}</p>` : ""}
     <div class="flexrow">
       <button class="btn btn-outline" onclick="subirNube()" ${state.syncBusy?"disabled style='opacity:.5'":""}>${state.syncBusy==="push"?"Subiendo...":"Subir a la nube"}</button>
       <button class="btn btn-outline" onclick="descargarNube()" ${state.syncBusy?"disabled style='opacity:.5'":""}>${state.syncBusy==="pull"?"Descargando...":"Descargar de la nube"}</button>
@@ -2722,7 +2739,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Prestamito · versión 1.40.0</p>`;
+  <p id="aj-version">JR Prestamito · versión 1.40.1</p>`;
 }
 
 function viewClientes(){
@@ -3076,7 +3093,7 @@ function jrBitacora(tipo, p, detalle, cambios){
 }
 function jrBitacoraItemHtml(e){
   const dt = new Date(e.f);
-  const fs = isNaN(dt) ? "" : dt.toLocaleDateString("es-HN", {day:"2-digit", month:"short", year:"numeric"}) + " " + dt.toLocaleTimeString("es-HN", {hour:"2-digit", minute:"2-digit"});
+  const fs = fmtFechaHora(e.f);
   const etiqueta = e.t==="correccion" ? "Corrección" : e.t==="pago_eliminado" ? "Pago eliminado" : "Préstamo eliminado";
   const det = (e.x && e.x.length)
     ? e.x.map(function(c){ return jrEscapeHtml(c.n) + ": " + jrEscapeHtml(c.a) + " → " + jrEscapeHtml(c.d); }).join("<br>")
