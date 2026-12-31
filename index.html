@@ -2791,7 +2791,7 @@ function viewAjustes(){
   <div class="row-card" style="display:block;" id="sec-historial" data-titulo="Historial de cambios">
     ${jrHistorialGlobalHtml()}
   </div>
-  <p id="aj-version">JR Préstamos · versión 1.43.1</p>`;
+  <p id="aj-version">JR Préstamos · versión 1.43.2</p>`;
 }
 
 function viewClientes(){
@@ -5085,6 +5085,8 @@ function datosRecibo(p, cli, pg0, idx){
 // el PDF y la imagen para que los tres salgan con el mismo orden.
 // "Pago de cuota 6" -> "Cuota 6 de 10" cuando el préstamo tiene un número fijo de cuotas.
 function cuotaDeTotal(d, concepto){
+  // El abono a capital y la mora ya salen en el cuadro: arriba queda solo la cuota.
+  if(/^(Pago de cuota|Cuota) \d/.test(concepto)) concepto = concepto.replace(/ *[\/+] *abono a capital/i, "").replace(/ *[\/+] *mora por atraso/i, "");
   const m = /^(?:Pago de cuota|Cuota) (\d+)(?! de )(.*)$/.exec(concepto);
   const sel = state.reciboSel || {};
   const p = state.prestamos.find(x=>x.id===sel.prestamoId);
@@ -5666,6 +5668,10 @@ new MutationObserver(function(){ setTimeout(function(){ window.dispatchEvent(new
   #recibo-imprimible .rc-det2{width:max-content;min-width:190px;max-width:100%;margin:6px auto 0;border-bottom:none;}
   #recibo-imprimible .rc-raya{border-bottom:1px solid #E8D3AC;margin-bottom:5px;height:0;}
   #recibo-imprimible .rc-det2 .rc-l{margin:3px 0;gap:24px;}
+</style>
+<style>
+  /* Números del recibo iguales en pantalla y en la imagen (sin espacios de más) */
+  #recibo-imprimible, #recibo-imprimible *{font-variant-numeric:normal !important;}
 </style>
 </body>
 </html>
